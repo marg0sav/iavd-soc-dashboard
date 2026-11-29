@@ -1,9 +1,11 @@
 import taipy.gui.builder as tgb
 import pandas as pd
+import plotly.graph_objects as go
 
 from soc_dashboard.admin_analytics import (
     calculate_admin_metrics,
     build_analyst_summary,
+    build_analyst_workload_figure,
 )
 from soc_dashboard.constants import NO_DATA
 from soc_dashboard.data.data import get_incident_service
@@ -33,6 +35,9 @@ admin_processing_note = NO_DATA
 admin_summary = pd.DataFrame(
     columns=list(ADMIN_SUMMARY_COLUMNS.values())
 )
+admin_workload_figure = go.Figure()
+admin_workload_height = "320px"
+admin_workload_note = NO_DATA
 
 
 def update_admin_dashboard(state):
@@ -76,10 +81,18 @@ def update_admin_dashboard(state):
         .round(2)
     )
 
+    workload_figure = build_analyst_workload_figure(summary)
 
-def on_init(state):
-    """Инициализация страницы мониторинга аналитиков."""
-    update_admin_dashboard(state)
+    state.admin_workload_figure = workload_figure
+
+    state.admin_workload_height = (
+        f"{workload_figure.layout.height}px"
+    )
+
+    state.admin_workload_note = (
+        f"Всего сотрудников: {len(summary)}"
+    )
+
 
 def on_init(state):
     """Инициализация страницы мониторинга аналитиков."""
@@ -147,6 +160,18 @@ with tgb.Page() as admin_page:
                     "### Нагрузка по сотрудникам",
                     mode="md",
                 )
+
+                tgb.text(
+                    "{admin_workload_note}",
+                    class_name="soc-panel-note",
+                )
+
+                with tgb.part(class_name="soc-admin-chart-scroll"):
+                    tgb.chart(
+                        figure="{admin_workload_figure}",
+                        height="{admin_workload_height}",
+                        width="100%",
+                    )
 
             with tgb.part(class_name="soc-panel"):
                 tgb.text(

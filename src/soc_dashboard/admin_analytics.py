@@ -1,4 +1,5 @@
 import pandas as pd
+import plotly.graph_objects as go
 
 from soc_dashboard.domain.columns import Col, AdminCol
 
@@ -159,3 +160,113 @@ def build_analyst_summary(df: pd.DataFrame) -> pd.DataFrame:
     )
 
     return summary.reset_index(drop=True)
+
+def format_analyst_name(name: str) -> str:
+    """Сокращение ФИО сотрудника до фамилии и инициалов."""
+    parts = name.split()
+
+    if len(parts) < 2:
+        return name
+
+    initials = " ".join(
+        f"{part[0]}." for part in parts[1:]
+    )
+
+    return f"{parts[0]} {initials}"
+
+def build_analyst_workload_figure(
+    summary: pd.DataFrame,
+) -> go.Figure:
+    """Диаграмма нагрузки по SOC-аналитикам."""
+    figure = go.Figure()
+
+    data = (
+        summary.sort_values(
+            [AdminCol.WORKLOAD, AdminCol.ASSIGNED],
+            ascending=False, ) .copy()
+    )
+
+    figure.update_layout(
+        height=max(320, len(data) * 25 + 80),
+        barmode="stack",
+        autosize=True,
+        bargap=0.30,
+        margin={
+            "l": 10,
+            "r": 20,
+            "t": 10,
+            "b": 45,
+        },
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={
+            "family": "Arial, sans-serif",
+            "size": 12,
+            "color": "#625c5a",
+        },
+        legend={
+            "orientation": "h",
+            "x": 0,
+            "y": -0.20,
+        },
+        xaxis={
+            "title": "Количество карточек",
+            "rangemode": "tozero",
+            "gridcolor": "#E8ECF0",
+            "tickformat": "d",
+            "fixedrange": True,
+        },
+        yaxis={
+            "autorange": "reversed",
+            "automargin": True,
+            "fixedrange": True,
+        },
+    )
+
+    if data.empty:
+        figure.add_annotation(
+            text="Нет данных для отображения",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+        return figure
+
+    names = data[AdminCol.ASSIGNEE].tolist()
+    labels = [format_analyst_name(name) for name in names]
+
+    figure.add_bar(
+        name="Обработано",
+        x=data[AdminCol.PROCESSED],
+        y=names,
+        orientation="h",
+        marker_color="#7199B7",
+        hovertemplate=(
+            "%{y}<br>"
+            "Обработано: %{x:d}"
+            "<extra></extra>"
+        ),
+    )
+
+    figure.add_bar(
+        name="Не закрыто",
+        x=data[AdminCol.WORKLOAD],
+        y=names,
+        orientation="h",
+        marker_color="#E69C55",
+        hovertemplate=(
+            "%{y}<br>"
+            "Незакрытых карточек: %{x:d}"
+            "<extra></extra>"
+        ),
+    )
+
+    figure.update_yaxes(
+        tickvals=names,
+        ticktext=labels,
+        type="category",
+    )
+
+    return figure

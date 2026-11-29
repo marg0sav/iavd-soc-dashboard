@@ -264,3 +264,16 @@ body {
 .soc-analyst-table .MuiTableBody-root tr:hover { background: #f6f8fb; }
 .soc-analyst-table .MuiTableContainer-root { overflow-x: auto; }
 .soc-analyst-table .MuiTablePagination-toolbar { min-height: 40px; }
+
+.soc-admin-chart-scroll {
+    height: 320px;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+
+    scrollbar-width: thin;
+    scrollbar-color: #c5cbd0 transparent;
+}
+
+.soc-admin-chart-scroll .taipy-chart { margin: 0;}
