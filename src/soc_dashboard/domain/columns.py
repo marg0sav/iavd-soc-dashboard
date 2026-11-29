@@ -21,3 +21,17 @@ DATETIME_COLUMNS = (
     Col.CLOSED_AT,
     Col.TAKEN_AT,
 )
+
+class AdminCol:
+    """Названия столбцов сводной статистики SOC-аналитиков."""
+
+    ASSIGNEE = Col.ASSIGNEE
+    ASSIGNED = "assigned"
+    PROCESSED = "processed"
+    WORKLOAD = "workload"
+    COMPLETION_RATE = "completion_rate"
+    AVG_PROCESSING = "avg_processing"
+    MEDIAN_PROCESSING = "median_processing"
+    SLA_KNOWN = "sla_known"
+    SLA_OVERDUE = "sla_overdue"
+    SLA_COMPLIANCE = "sla_compliance"

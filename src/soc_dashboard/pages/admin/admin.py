@@ -1,9 +1,89 @@
 import taipy.gui.builder as tgb
+import pandas as pd
+
+from soc_dashboard.admin_analytics import (
+    calculate_admin_metrics,
+    build_analyst_summary,
+)
+from soc_dashboard.constants import NO_DATA
+from soc_dashboard.data.data import get_incident_service
+from soc_dashboard.domain.columns import AdminCol
+
+ADMIN_SUMMARY_COLUMNS = {
+    AdminCol.ASSIGNEE: "Сотрудник",
+    AdminCol.ASSIGNED: "Назначено",
+    AdminCol.PROCESSED: "Обработано",
+    AdminCol.WORKLOAD: "Нагрузка",
+    AdminCol.COMPLETION_RATE: "Завершённость, %",
+    AdminCol.AVG_PROCESSING: "Среднее, мин",
+    AdminCol.MEDIAN_PROCESSING: "Медиана, мин",
+    AdminCol.SLA_KNOWN: "Известный SLA",
+    AdminCol.SLA_OVERDUE: "Нарушения SLA",
+    AdminCol.SLA_COMPLIANCE: "Соблюдение SLA, %",
+}
+
+
+admin_analysts = NO_DATA
+admin_assigned = NO_DATA
+admin_processed = NO_DATA
+admin_workload = NO_DATA
+admin_processing_time = NO_DATA
+admin_sla_compliance = NO_DATA
+admin_processing_note = NO_DATA
+admin_summary = pd.DataFrame(
+    columns=list(ADMIN_SUMMARY_COLUMNS.values())
+)
+
+
+def update_admin_dashboard(state):
+    """Обновление показателей и статистики SOC-аналитиков."""
+    df = get_incident_service().repository.get_all()
+    metrics = calculate_admin_metrics(df)
+
+    state.admin_analysts = str(metrics["analysts"])
+    state.admin_assigned = str(metrics["assigned"])
+    state.admin_processed = str(metrics["processed"])
+    state.admin_workload = str(metrics["workload"])
+
+    median_time = metrics["median_processing_minutes"]
+    avg_time = metrics["avg_processing_minutes"]
+
+    state.admin_processing_time = (
+        f"{median_time:.1f} мин"
+        if median_time is not None
+        else NO_DATA
+    )
+
+    state.admin_processing_note = (
+        f"Медиана · среднее {avg_time:.1f} мин"
+        if avg_time is not None
+        else "Нет данных"
+    )
+
+    sla_compliance = metrics["sla_compliance"]
+
+    state.admin_sla_compliance = (
+        f"{sla_compliance:.1f}%"
+        if sla_compliance is not None
+        else NO_DATA
+    )
+
+    summary = build_analyst_summary(df)
+
+    state.admin_summary = (
+        summary[list(ADMIN_SUMMARY_COLUMNS)]
+        .rename(columns=ADMIN_SUMMARY_COLUMNS)
+        .round(2)
+    )
 
 
 def on_init(state):
     """Инициализация страницы мониторинга аналитиков."""
-    pass
+    update_admin_dashboard(state)
+
+def on_init(state):
+    """Инициализация страницы мониторинга аналитиков."""
+    update_admin_dashboard(state)
 
 
 with tgb.Page() as admin_page:
@@ -15,13 +95,37 @@ with tgb.Page() as admin_page:
             )
 
         with tgb.part(class_name="soc-metrics"):
-            for label in (
-                "Аналитиков",
-                "Назначено карточек",
-                "Обработано карточек",
-                "Текущая нагрузка",
-                "Время обработки",
-                "Соблюдение SLA",
+            for label, key, note in (
+                (
+                    "Аналитиков",
+                    "analysts",
+                    "Уникальные сотрудники",
+                ),
+                (
+                    "Назначено карточек",
+                    "assigned",
+                    "Карточки с аналитиком",
+                ),
+                (
+                    "Обработано карточек",
+                    "processed",
+                    "Закрытые карточки",
+                ),
+                (
+                    "Текущая нагрузка",
+                    "workload",
+                    "Незакрытые карточки",
+                ),
+                (
+                    "Время обработки",
+                    "processing_time",
+                    "{admin_processing_note}",
+                ),
+                (
+                    "Соблюдение SLA",
+                    "sla_compliance",
+                    "SLA взятия в работу",
+                ),
             ):
                 with tgb.part(class_name="soc-metric"):
                     tgb.text(
@@ -29,8 +133,12 @@ with tgb.Page() as admin_page:
                         class_name="metric-label",
                     )
                     tgb.text(
-                        "—",
+                        f"{{admin_{key}}}",
                         class_name="metric-value",
+                    )
+                    tgb.text(
+                        note,
+                        class_name="metric-note",
                     )
 
         with tgb.part(class_name="soc-admin-panels"):
@@ -58,8 +166,21 @@ with tgb.Page() as admin_page:
                     mode="md",
                 )
 
-        with tgb.part(class_name="soc-panel"):
+        with tgb.part(class_name="soc-panel soc-admin-summary"):
             tgb.text(
                 "### Сводка по сотрудникам",
                 mode="md",
+            )
+
+            tgb.table(
+                "{admin_summary}",
+                page_size=10,
+                page_size_options=[10, 20, 50],
+                allow_all_rows=True,
+                sortable=True,
+                editable=False,
+                nan_value="—",
+                width="100%",
+                height="440px",
+                class_name="soc-analyst-table",
             )

@@ -248,3 +248,19 @@ body {
     .soc-admin-panels { grid-template-columns: 1fr; }
     .soc-admin .soc-metrics { grid-template-columns: repeat(3, minmax(0, 1fr));}
 }
+
+.soc-admin-summary { padding: 12px; }
+
+.soc-analyst-table { width: 100%; min-width: 0; }
+
+.soc-analyst-table .MuiTableCell-root {
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.soc-analyst-table .MuiTableHead-root .MuiTableCell-root { background: #f6f8fb; font-weight: 600; }
+.soc-analyst-table .MuiTableBody-root tr:hover { background: #f6f8fb; }
+.soc-analyst-table .MuiTableContainer-root { overflow-x: auto; }
+.soc-analyst-table .MuiTablePagination-toolbar { min-height: 40px; }
