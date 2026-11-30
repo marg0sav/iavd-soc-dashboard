@@ -6,6 +6,23 @@ import numpy as np
 import pandas as pd
 from catboost import Pool
 
+_FEATURE_LABELS = {
+    "categoryMain": "Основная категория события",
+    "categoryLow": "Категория нижнего уровня",
+    "categoryHigh": "Категория верхнего уровня",
+    "Команда": "Командная строка",
+    "Имя файла-IRP": "Имя файла в карточке IRP",
+    "Файловый ресурс": "Файловый объект события",
+    "object.name": "Имя объекта события",
+    "object": "Тип объекта события",
+    "processName": "Имя процесса",
+    "commandName": "Имя утилиты из команды",
+}
+
+_INPUT_ALIASES = _FEATURE_LABELS | {
+    label: name for name, label in _FEATURE_LABELS.items()
+}
+
 
 class SocCatBoostModel:
     def __init__(self, artifact_dir: Path):
@@ -17,6 +34,9 @@ class SocCatBoostModel:
 
         self._categorical_features = [
             self._feature_names[i] for i in self._model.get_cat_feature_indices()
+        ]
+        self._text_features = [
+            self._feature_names[i] for i in self._model.get_text_feature_indices()
         ]
 
         classes = list(self._model.classes_)
@@ -41,17 +61,30 @@ class SocCatBoostModel:
     def predict_positive_probabilities(self, features: pd.DataFrame) -> np.ndarray:
         """Вероятность класса "Решён" для каждой строки features."""
         # Лишние столбцы отбрасываем, порядок - как при обучении
-        return self._model.predict_proba(features[self._feature_names])[
+        return self._model.predict_proba(self._make_pool(features))[
             :, self._positive_index
         ]
 
-    def get_shap_values(self, features: pd.DataFrame) -> pd.DataFrame:
+    def _make_pool(self, features: pd.DataFrame) -> Pool:
+        columns = [
+            name if name in features.columns else _INPUT_ALIASES.get(name, name)
+            for name in self._feature_names
+        ]
+        prepared = features[columns].copy()
+        prepared.columns = self._feature_names
 
-        pool = Pool(
-            features[self._feature_names], cat_features=self._categorical_features
+        for column in [*self._categorical_features, *self._text_features]:
+            prepared[column] = prepared[column].astype("string").fillna("Missing")
+
+        return Pool(
+            prepared,
+            cat_features=self._categorical_features,
+            text_features=self._text_features,
         )
+
+    def get_shap_values(self, features: pd.DataFrame) -> pd.DataFrame:
+        pool = self._make_pool(features)
         shap_value = self._model.get_feature_importance(pool, type="ShapValues")[0]
 
-        return pd.DataFrame(
-            {"features": self._feature_names, "shap_values": shap_value[:-1]}
-        )
+        labels = [_FEATURE_LABELS.get(name, name) for name in self._feature_names]
+        return pd.DataFrame({"features": labels, "shap_values": shap_value[:-1]})
