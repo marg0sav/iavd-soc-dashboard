@@ -35,3 +35,5 @@ class AdminCol:
     SLA_KNOWN = "sla_known"
     SLA_OVERDUE = "sla_overdue"
     SLA_COMPLIANCE = "sla_compliance"
+    PERIOD = "period"
+    CREATED = "created"

@@ -270,3 +270,142 @@ def build_analyst_workload_figure(
     )
 
     return figure
+
+def build_processing_dynamics(df: pd.DataFrame) -> pd.DataFrame:
+    """Расчёт динамики создания и закрытия карточек по месяцам."""
+    data = prepare_admin_data(df)
+
+    created = data[Col.CREATED].dropna()
+    closed = data[Col.CLOSED_AT].dropna()
+
+    dates = pd.concat([created, closed])
+
+    if dates.empty:
+        return pd.DataFrame(
+            columns=[
+                AdminCol.PERIOD,
+                AdminCol.CREATED,
+                AdminCol.PROCESSED,
+            ]
+        )
+
+    created_months = (
+        created.dt.tz_localize(None)
+        .dt.to_period("M")
+    )
+
+    closed_months = (
+        closed.dt.tz_localize(None)
+        .dt.to_period("M")
+    )
+
+    periods = pd.period_range(
+        start=dates.min().strftime("%Y-%m"),
+        end=dates.max().strftime("%Y-%m"),
+        freq="M",
+    )
+
+    created_counts = (
+        created_months.value_counts()
+        .reindex(periods, fill_value=0)
+    )
+
+    closed_counts = (
+        closed_months.value_counts()
+        .reindex(periods, fill_value=0)
+    )
+
+    return pd.DataFrame({
+        AdminCol.PERIOD: periods.to_timestamp(),
+        AdminCol.CREATED: created_counts.to_numpy(),
+        AdminCol.PROCESSED: closed_counts.to_numpy(),
+    })
+
+def build_processing_dynamics_figure(
+    dynamics: pd.DataFrame,
+) -> go.Figure:
+    """График динамики создания и закрытия карточек."""
+    figure = go.Figure()
+
+    figure.update_layout(
+        autosize=True,
+        margin={
+            "l": 40,
+            "r": 20,
+            "t": 15,
+            "b": 50,
+        },
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={
+            "family": "Arial, sans-serif",
+            "size": 12,
+            "color": "#625c5a",
+        },
+        hovermode="x unified",
+        legend={
+            "orientation": "h",
+            "x": 0.5,
+            "y": -0.22,
+            "xanchor": "center",
+            "yanchor": "top",
+        },
+        xaxis={
+            "title": None,
+            "type": "date",
+            "tickformat": "%m.%Y",
+            "showgrid": False,
+            "automargin": True,
+        },
+        yaxis={
+            "title": "Количество карточек",
+            "rangemode": "tozero",
+            "gridcolor": "#E8ECF0",
+            "tickformat": "d",
+            "fixedrange": True,
+        },
+    )
+
+    if dynamics.empty:
+        figure.add_annotation(
+            text="Нет данных для отображения",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+
+        return figure
+
+    figure.add_scatter(
+        x=dynamics[AdminCol.PERIOD],
+        y=dynamics[AdminCol.CREATED],
+        name="Создано",
+        mode="lines+markers",
+        line={
+            "color": "#E69C55",
+            "width": 2,
+        },
+        marker={"size": 5},
+        hovertemplate="%{y:d}<extra></extra>",
+    )
+
+    figure.add_scatter(
+        x=dynamics[AdminCol.PERIOD],
+        y=dynamics[AdminCol.PROCESSED],
+        name="Закрыто",
+        mode="lines+markers",
+        line={
+            "color": "#7199B7",
+            "width": 2,
+        },
+        marker={"size": 5},
+        hovertemplate="%{y:d}<extra></extra>",
+    )
+
+    figure.update_xaxes(
+        hoverformat="%m.%Y",
+    )
+
+    return figure

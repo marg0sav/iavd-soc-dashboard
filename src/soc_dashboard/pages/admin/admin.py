@@ -6,6 +6,8 @@ from soc_dashboard.admin_analytics import (
     calculate_admin_metrics,
     build_analyst_summary,
     build_analyst_workload_figure,
+    build_processing_dynamics,
+    build_processing_dynamics_figure,
 )
 from soc_dashboard.constants import NO_DATA
 from soc_dashboard.data.data import get_incident_service
@@ -38,6 +40,7 @@ admin_summary = pd.DataFrame(
 admin_workload_figure = go.Figure()
 admin_workload_height = "320px"
 admin_workload_note = NO_DATA
+admin_dynamics_figure = go.Figure()
 
 
 def update_admin_dashboard(state):
@@ -91,6 +94,12 @@ def update_admin_dashboard(state):
 
     state.admin_workload_note = (
         f"Всего сотрудников: {len(summary)}"
+    )
+
+    dynamics = build_processing_dynamics(df)
+
+    state.admin_dynamics_figure = (
+        build_processing_dynamics_figure(dynamics)
     )
 
 
@@ -173,10 +182,22 @@ with tgb.Page() as admin_page:
                         width="100%",
                     )
 
+
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
                     "### Динамика обработки карточек",
                     mode="md",
+                )
+
+                tgb.text(
+                    "Количество созданных и закрытых карточек по месяцам",
+                    class_name="soc-panel-note",
+                )
+
+                tgb.chart(
+                    figure="{admin_dynamics_figure}",
+                    height="320px",
+                    width="100%",
                 )
 
             with tgb.part(class_name="soc-panel"):
