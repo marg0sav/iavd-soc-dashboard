@@ -183,7 +183,7 @@ with tgb.Page() as admin_page:
                         class_name="metric-note",
                     )
 
-        with tgb.part(class_name="soc-admin-panels"):
+        with tgb.part(class_name="soc-panels soc-admin-panels"):
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
                     "### Нагрузка по сотрудникам",
