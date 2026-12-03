@@ -25,6 +25,9 @@ PATH_TO_PURE_TEST_DATA = (
     Path(__file__).resolve().parents[3] / "data" / "pure_test.parquet"
 )
 
+PATH_TO_CARD_GROUPS = (
+    Path(__file__).resolve().parents[3] / "data" / "cards_practice.xlsx"
+)
 
 @cache
 def get_incident_service() -> IncidentService:
@@ -103,3 +106,17 @@ def get_incident_shap_values(entity_id: str) -> pd.DataFrame | None:
         return None
 
     return ml_model.get_shap_values(features)
+
+@cache
+def get_card_groups() -> pd.DataFrame | None:
+    if not PATH_TO_CARD_GROUPS.is_file():
+        return None
+
+    groups = pd.read_excel(PATH_TO_CARD_GROUPS, sheet_name="cards_practice",
+        dtype={Col.ID: "string"},
+    )
+
+    groups = groups[["team", "rank_in_team", Col.ID]].copy()
+    groups[Col.ID] = groups[Col.ID].str.strip()
+
+    return groups.sort_values(["team", "rank_in_team"])
