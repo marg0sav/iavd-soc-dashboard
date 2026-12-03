@@ -1,5 +1,6 @@
 from taipy.gui import Gui
 
+from soc_dashboard.pages.admin import admin
 from soc_dashboard.pages.dashboard import dashboard
 from soc_dashboard.pages.ml import ml
 from soc_dashboard.pages.root import root_page
@@ -9,6 +10,7 @@ from soc_dashboard.pages.root import root_page
 pages = {
     "/": root_page,
     "dashboard": dashboard.dashboard_page,
+    "admin": admin.admin_page,
     "ml": ml.ml_page,
 }
 
@@ -16,6 +18,7 @@ pages = {
 def on_init(state):
     # Глобальный on_init: делегирует инициализацию сессии страницам.
     dashboard.on_init(state)
+    admin.on_init(state)
 
 
 def main():

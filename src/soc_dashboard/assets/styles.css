@@ -225,3 +225,57 @@ body {
 /* Если модель допустила пропуск или ошиблась - выделяем цветом */
 .soc-ml-predictions tr.prediction-missed td { background: #fde0dd; }
 .soc-ml-predictions tr.prediction-false td { background: #fff7e6; }
+
+/* -----------------------------------------
+   Страница Admin
+   ----------------------------------------- */
+
+.soc-admin { --admin-chart-height: 320px; gap: 12px;}
+
+/* Панели визуализаций */
+.soc-admin-panels { grid-template-columns: repeat(2, minmax(0, 1fr));}
+.soc-admin .soc-panel { padding: 12px;}
+.soc-admin-panels .soc-panel { min-height: var(--admin-chart-height);}
+.soc-admin h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Прокрутка визуализаций */
+.soc-admin-chart-scroll {
+    height: var(--admin-chart-height);
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #c5cbd0 transparent;
+}
+
+.soc-admin-chart-scroll .taipy-chart {margin: 0;}
+
+/* Сводная таблица сотрудников */
+.soc-analyst-table { width: 100%; min-width: 0;}
+
+.soc-analyst-table .MuiTableCell-root {
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.soc-analyst-table .MuiTableHead-root .MuiTableCell-root {
+    background: #f6f8fb;
+    font-weight: 600;
+}
+.soc-analyst-table .MuiTableBody-root tr:hover { background: #f6f8fb;}
+.soc-analyst-table .MuiTableContainer-root { overflow-x: auto;}
+.soc-analyst-table .MuiTablePagination-toolbar {
+    min-height: 40px;
+}
+
+/* Адаптивное отображение */
+@media (max-width: 1000px) {
+    .soc-admin-panels { grid-template-columns: 1fr; }
+    .soc-admin .soc-metrics { grid-template-columns: repeat(3, minmax(0, 1fr));}
+}
