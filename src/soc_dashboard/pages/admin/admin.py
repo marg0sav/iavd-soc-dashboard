@@ -8,6 +8,7 @@ from soc_dashboard.admin_analytics import (
     build_analyst_workload_figure,
     build_processing_dynamics,
     build_processing_dynamics_figure,
+    build_processing_boxplot_figure,
 )
 from soc_dashboard.constants import NO_DATA
 from soc_dashboard.data.data import get_incident_service
@@ -41,6 +42,9 @@ admin_workload_figure = go.Figure()
 admin_workload_height = "320px"
 admin_workload_note = NO_DATA
 admin_dynamics_figure = go.Figure()
+admin_boxplot_figure = go.Figure()
+admin_boxplot_height = "320px"
+admin_boxplot_note = NO_DATA
 
 
 def update_admin_dashboard(state):
@@ -101,6 +105,12 @@ def update_admin_dashboard(state):
     state.admin_dynamics_figure = (
         build_processing_dynamics_figure(dynamics)
     )
+
+    boxplot_figure = build_processing_boxplot_figure(df)
+
+    state.admin_boxplot_figure = boxplot_figure
+    state.admin_boxplot_height = f"{boxplot_figure.layout.height}px"
+    state.admin_boxplot_note = "Медиана, квартили и выбросы, логарифмическая шкала"
 
 
 def on_init(state):
@@ -202,15 +212,26 @@ with tgb.Page() as admin_page:
 
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
+                    "### Нарушения SLA по сотрудникам",
+                    mode="md",
+                )
+            with tgb.part(class_name="soc-panel"):
+                tgb.text(
                     "### Распределение времени обработки",
                     mode="md",
                 )
 
-            with tgb.part(class_name="soc-panel"):
                 tgb.text(
-                    "### Нарушения SLA по сотрудникам",
-                    mode="md",
+                    "{admin_boxplot_note}",
+                    class_name="soc-panel-note",
                 )
+
+                with tgb.part(class_name="soc-admin-chart-scroll"):
+                    tgb.chart(
+                        figure="{admin_boxplot_figure}",
+                        height="{admin_boxplot_height}",
+                        width="100%",
+                    )
 
         with tgb.part(class_name="soc-panel soc-admin-summary"):
             tgb.text(

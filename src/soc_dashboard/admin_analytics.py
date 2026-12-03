@@ -409,3 +409,224 @@ def build_processing_dynamics_figure(
     )
 
     return figure
+
+def format_processing_time(minutes: float) -> str:
+    """Форматирование времени обработки в удобных единицах."""
+    if pd.isna(minutes) or minutes < 0:
+        return "—"
+
+    seconds = minutes * 60
+
+    if seconds < 60:
+        return f"{seconds:.1f} с"
+
+    total_minutes = int(minutes)
+
+    hours, mins = divmod(total_minutes, 60)
+    days, hours = divmod(hours, 24)
+
+    if days:
+        return f"{days} д {hours} ч"
+
+    if hours:
+        return f"{hours} ч {mins} мин"
+
+    secs = int(seconds % 60)
+
+    return f"{mins} мин {secs} с"
+
+def build_processing_boxplot_figure(df: pd.DataFrame) -> go.Figure:
+    """Box Plot времени обработки по аналитикам."""
+    figure = go.Figure()
+
+    data = prepare_admin_data(df).copy()
+    data["_processing_minutes"] = get_processing_minutes(data)
+
+    data = data.dropna(subset=["_processing_minutes"]).copy()
+
+    if data.empty:
+        figure.add_annotation(
+            text="Нет данных для отображения",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+        return figure
+
+    order = (
+        data.groupby(Col.ASSIGNEE)["_processing_minutes"]
+        .median()
+        .sort_values(ascending=False)
+        .index.tolist()
+    )
+
+    data[Col.ASSIGNEE] = pd.Categorical(
+        data[Col.ASSIGNEE],
+        categories=order,
+        ordered=True,
+    )
+    data = data.sort_values(Col.ASSIGNEE)
+
+    labels = {
+        name: format_analyst_name(name)
+        for name in order
+    }
+
+    for analyst in order:
+        analyst_data = data.loc[
+            data[Col.ASSIGNEE] == analyst,
+            "_processing_minutes",
+        ]
+
+        stats = analyst_data.describe()
+
+        q1 = stats["25%"]
+        q3 = stats["75%"]
+        iqr = q3 - q1
+
+        lower_fence = q1 - 1.5 * iqr
+        upper_fence = q3 + 1.5 * iqr
+
+        outliers = analyst_data[
+            (analyst_data < lower_fence) | (analyst_data > upper_fence)
+        ]
+
+        figure.add_trace(
+            go.Box(
+                x=analyst_data,
+                y=[analyst] * len(analyst_data),
+                name=labels[analyst],
+                orientation="h",
+                boxpoints=False,
+                marker={
+                    "size": 4,
+                    "color": "#7199B7",
+                },
+                line={
+                    "color": "#7199B7",
+                    "width": 1.5,
+                },
+                fillcolor="rgba(113, 153, 183, 0.25)",
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+
+        if not outliers.empty:
+            figure.add_trace(
+                go.Scatter(
+                    x=outliers,
+                    y=[analyst] * len(outliers),
+                    mode="markers",
+                    marker={
+                        "size": 6,
+                        "color": "#E69C55",
+                        "line": {"width": 0},
+                    },
+                    text=[
+                        (
+                            f"<b>{analyst}</b><br>"
+                            f"Выброс: {format_processing_time(value)}<br>"
+                            f"({value:.2f} мин)"
+                        )
+                        for value in outliers
+                    ],
+                    hovertemplate="%{text}<extra></extra>",
+                    showlegend=False,
+                )
+            )
+
+        hover_text = (
+            f"<b>{analyst}</b><br><br>"
+            f"Карточек: {int(stats['count'])}<br>"
+            f"Минимум: {format_processing_time(stats['min'])}<br>"
+            f"Первый квартиль: {format_processing_time(stats['25%'])}<br>"
+            f"<b>Медиана: {format_processing_time(stats['50%'])}</b><br>"
+            f"Третий квартиль: {format_processing_time(stats['75%'])}<br>"
+            f"Максимум: {format_processing_time(stats['max'])}<br>"
+            f"Среднее: {format_processing_time(stats['mean'])}"
+        )
+
+        figure.add_trace(
+            go.Scatter(
+                x=[
+                    stats["25%"],
+                    stats["50%"],
+                    stats["75%"],
+                ],
+                y=[analyst] * 3,
+                mode="markers",
+                marker={
+                    "size": 24,
+                    "color": "rgba(0,0,0,0)",
+                },
+                text=[hover_text] * 3,
+                hovertemplate="%{text}<extra></extra>",
+                showlegend=False,
+            )
+        )
+
+    figure.update_layout(
+        height=max(320, len(order) * 28 + 80),
+        autosize=True,
+        margin={"l": 10, "r": 20, "t": 10, "b": 45},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={
+            "family": "Arial, sans-serif",
+            "size": 12,
+            "color": "#625c5a",
+        },
+       xaxis={
+            "title": "Время обработки (лог. шкала)",
+            "type": "log",
+            "gridcolor": "#E8ECF0",
+            "fixedrange": True,
+            "tickvals": [
+                1 / 60,
+                10 / 60,
+                1,
+                10,
+                60,
+                1440,
+                10080,
+                43200,
+            ],
+            "ticktext": [
+                "1 с",
+                "10 с",
+                "1 мин",
+                "10 мин",
+                "1 ч",
+                "1 д",
+                "7 д",
+                "30 д",
+            ],
+        },
+        yaxis={
+            "title": None,
+            "automargin": True,
+            "fixedrange": True,
+            "autorange": "reversed",
+            "categoryorder": "array",
+            "categoryarray": order,
+            "tickvals": order,
+            "ticktext": [labels[name] for name in order],
+        },
+        hovermode="closest",
+        hoverdistance=20,
+        hoverlabel={
+            "bgcolor": "#FFFFFF",
+            "bordercolor": "#C5CBD0",
+            "font": {
+                "family": "Arial, sans-serif",
+                "size": 12,
+                "color": "#333333",
+            },
+            "align": "left",
+        },
+    )
+
+    return figure
