@@ -9,6 +9,8 @@ from soc_dashboard.admin_analytics import (
     build_processing_dynamics,
     build_processing_dynamics_figure,
     build_processing_boxplot_figure,
+    build_sla_dynamics,
+    build_sla_heatmap_figure,
 )
 from soc_dashboard.constants import NO_DATA
 from soc_dashboard.data.data import get_incident_service
@@ -45,6 +47,8 @@ admin_dynamics_figure = go.Figure()
 admin_boxplot_figure = go.Figure()
 admin_boxplot_height = "320px"
 admin_boxplot_note = NO_DATA
+admin_sla_figure = go.Figure()
+admin_sla_height = "320px"
 
 
 def update_admin_dashboard(state):
@@ -111,6 +115,12 @@ def update_admin_dashboard(state):
     state.admin_boxplot_figure = boxplot_figure
     state.admin_boxplot_height = f"{boxplot_figure.layout.height}px"
     state.admin_boxplot_note = "Медиана, квартили и выбросы, логарифмическая шкала"
+
+    sla_dynamics = build_sla_dynamics(df)
+    sla_figure = build_sla_heatmap_figure(sla_dynamics)
+
+    state.admin_sla_figure = sla_figure
+    state.admin_sla_height = f"{sla_figure.layout.height}px"
 
 
 def on_init(state):
@@ -215,6 +225,19 @@ with tgb.Page() as admin_page:
                     "### Нарушения SLA по сотрудникам",
                     mode="md",
                 )
+
+                tgb.text(
+                    "Доля нарушений SLA по месяцам",
+                    class_name="soc-panel-note",
+                )
+
+                with tgb.part(class_name="soc-admin-chart-scroll"):
+                    tgb.chart(
+                        figure="{admin_sla_figure}",
+                        height="{admin_sla_height}",
+                        width="100%",
+                    )
+
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
                     "### Распределение времени обработки",

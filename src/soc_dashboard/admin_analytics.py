@@ -630,3 +630,235 @@ def build_processing_boxplot_figure(df: pd.DataFrame) -> go.Figure:
     )
 
     return figure
+
+def build_sla_dynamics(df: pd.DataFrame) -> pd.DataFrame:
+    """Расчёт статистики SLA по сотрудникам и месяцам."""
+    data = prepare_admin_data(df)
+    data = data.dropna(subset=[Col.CREATED]).copy()
+
+    data[AdminCol.PERIOD] = (
+        data[Col.CREATED]
+        .dt.tz_localize(None)
+        .dt.to_period("M")
+    )
+
+    sla = get_sla_flags(data)
+
+    data["_sla_known"] = sla.notna()
+    data["_sla_overdue"] = sla.eq(True)
+
+    summary = (
+        data.groupby([AdminCol.ASSIGNEE, AdminCol.PERIOD])
+        .agg(**{
+            AdminCol.ASSIGNED: (Col.ID, "size"),
+            AdminCol.SLA_KNOWN: ("_sla_known", "sum"),
+            AdminCol.SLA_OVERDUE: ("_sla_overdue", "sum"),
+        })
+        .reset_index()
+    )
+
+    summary[AdminCol.SLA_OVERDUE_RATE] = (
+        summary[AdminCol.SLA_OVERDUE]
+        / summary[AdminCol.SLA_KNOWN].where(
+            summary[AdminCol.SLA_KNOWN].gt(0)
+        )
+        * 100
+    )
+
+    return summary
+
+def build_sla_heatmap_figure(
+    summary: pd.DataFrame,
+) -> go.Figure:
+    """Тепловая карта нарушений SLA по сотрудникам и месяцам."""
+    figure = go.Figure()
+
+    if summary.empty:
+        figure.update_layout(height=320)
+
+        figure.add_annotation(
+            text="Нет данных для отображения",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+
+        return figure
+
+    # Общая статистика для сортировки сотрудников.
+    totals = (
+        summary.groupby(AdminCol.ASSIGNEE)[
+            [AdminCol.SLA_KNOWN, AdminCol.SLA_OVERDUE]
+        ]
+        .sum()
+    )
+
+    totals[AdminCol.SLA_OVERDUE_RATE] = (
+        totals[AdminCol.SLA_OVERDUE]
+        / totals[AdminCol.SLA_KNOWN].where(
+            totals[AdminCol.SLA_KNOWN].gt(0)
+        )
+        * 100
+    )
+
+    names = (
+        totals.sort_values(
+            AdminCol.SLA_OVERDUE_RATE,
+            ascending=False,
+            na_position="last",
+        )
+        .index.tolist()
+    )
+
+    periods = pd.period_range(
+        start=summary[AdminCol.PERIOD].min(),
+        end=summary[AdminCol.PERIOD].max(),
+        freq="M",
+    )
+
+    # Формирование матриц для тепловой карты.
+    def build_matrix(column):
+        return (
+            summary.pivot(
+                index=AdminCol.ASSIGNEE,
+                columns=AdminCol.PERIOD,
+                values=column,
+            )
+            .reindex(index=names, columns=periods)
+        )
+
+    rates = build_matrix(AdminCol.SLA_OVERDUE_RATE)
+    assigned = build_matrix(AdminCol.ASSIGNED).fillna(0)
+    known = build_matrix(AdminCol.SLA_KNOWN).fillna(0)
+    overdue = build_matrix(AdminCol.SLA_OVERDUE).fillna(0)
+
+    # Текст всплывающей карточки для каждой ячейки.
+    hover_text = []
+
+    for analyst in names:
+        row = []
+
+        for period in periods:
+            total = int(assigned.loc[analyst, period])
+            sla_known = int(known.loc[analyst, period])
+            sla_overdue = int(overdue.loc[analyst, period])
+
+            sla_met = sla_known - sla_overdue
+            sla_unknown = total - sla_known
+
+            rate = rates.loc[analyst, period]
+
+            rate_text = (
+                f"{rate:.1f}%"
+                if pd.notna(rate)
+                else "Нет данных"
+            )
+
+            row.append(
+                f"<b>{analyst}</b><br>"
+                f"Период: {period.strftime('%m.%Y')}<br><br>"
+                f"Карточек: {total}<br>"
+                f"SLA соблюдён: {sla_met}<br>"
+                f"SLA нарушен: {sla_overdue}<br>"
+                f"Нет данных о SLA: {sla_unknown}<br><br>"
+                f"<b>Доля нарушений: {rate_text}</b>"
+            )
+
+        hover_text.append(row)
+
+    # -1 используется только для отображения отсутствующих данных.
+    values = rates.fillna(-1)
+
+    period_labels = [
+        period.strftime("%m.%Y")
+        for period in periods
+    ]
+
+    figure.add_trace(
+        go.Heatmap(
+            x=period_labels,
+            y=names,
+            z=values.to_numpy(),
+            text=hover_text,
+            hovertemplate="%{text}<extra></extra>",
+            zmin=-1,
+            zmax=100,
+            colorscale=[
+                [0, "#E5E7EB"],
+                [0.5 / 101, "#E5E7EB"],
+                [0.5 / 101, "#DCEDE3"],
+                [1 / 101, "#DCEDE3"],
+                [26 / 101, "#91BFA5"],
+                [51 / 101, "#F3D9A1"],
+                [76 / 101, "#EAA17C"],
+                [1, "#CE6666"],
+            ],
+            xgap=2,
+            ygap=2,
+            colorbar={
+                "title": "Нарушения",
+                "tickvals": [0, 25, 50, 75, 100],
+                "ticksuffix": "%",
+                "thickness": 12,
+                "lenmode": "pixels",
+                "len": 200,
+                "y": 1,
+                "yanchor": "top",
+                "outlinewidth": 0,
+            },
+        )
+    )
+
+    figure.update_layout(
+        height=max(320, len(names) * 25 + 100),
+        autosize=True,
+        margin={
+            "l": 10,
+            "r": 65,
+            "t": 65,
+            "b": 15,
+        },
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={
+            "family": "Arial, sans-serif",
+            "size": 11,
+            "color": "#625c5a",
+        },
+        xaxis={
+            "type": "category",
+            "side": "top",
+            "tickangle": -60,
+            "automargin": True,
+            "fixedrange": True,
+            "showgrid": False,
+        },
+        yaxis={
+            "type": "category",
+            "autorange": "reversed",
+            "categoryorder": "array",
+            "categoryarray": names,
+            "tickvals": names,
+            "ticktext": [
+                format_analyst_name(name)
+                for name in names
+            ],
+            "automargin": True,
+            "fixedrange": True,
+            "showgrid": False,
+        },
+        hoverlabel={
+            "bgcolor": "#FFFFFF",
+            "bordercolor": "#C5CBD0",
+            "font": {
+                "family": "Arial, sans-serif",
+                "size": 12,
+                "color": "#333333",
+            },
+            "align": "left",
+        },
+    )
+
+    return figure

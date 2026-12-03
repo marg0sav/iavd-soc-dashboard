@@ -230,28 +230,33 @@ body {
    Страница Admin
    ----------------------------------------- */
 
-.soc-admin { gap: 12px;}
+.soc-admin { --admin-chart-height: 320px; gap: 12px;}
 
-.soc-admin-panels {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    width: 100%;
+/* Панели визуализаций */
+.soc-admin-panels { grid-template-columns: repeat(2, minmax(0, 1fr));}
+.soc-admin .soc-panel { padding: 12px;}
+.soc-admin-panels .soc-panel { min-height: var(--admin-chart-height);}
+.soc-admin h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Прокрутка визуализаций */
+.soc-admin-chart-scroll {
+    height: var(--admin-chart-height);
     min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #c5cbd0 transparent;
 }
 
-.soc-admin-panels .soc-panel { min-height: 320px; padding: 12px; }
+.soc-admin-chart-scroll .taipy-chart {margin: 0;}
 
-.soc-admin h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-
-@media (max-width: 1000px) {
-    .soc-admin-panels { grid-template-columns: 1fr; }
-    .soc-admin .soc-metrics { grid-template-columns: repeat(3, minmax(0, 1fr));}
-}
-
-.soc-admin-summary { padding: 12px; }
-
-.soc-analyst-table { width: 100%; min-width: 0; }
+/* Сводная таблица сотрудников */
+.soc-analyst-table { width: 100%; min-width: 0;}
 
 .soc-analyst-table .MuiTableCell-root {
     padding: 8px 10px;
@@ -259,21 +264,18 @@ body {
     line-height: 1.4;
     white-space: nowrap;
 }
-
-.soc-analyst-table .MuiTableHead-root .MuiTableCell-root { background: #f6f8fb; font-weight: 600; }
-.soc-analyst-table .MuiTableBody-root tr:hover { background: #f6f8fb; }
-.soc-analyst-table .MuiTableContainer-root { overflow-x: auto; }
-.soc-analyst-table .MuiTablePagination-toolbar { min-height: 40px; }
-
-.soc-admin-chart-scroll {
-    height: 320px;
-    min-width: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior-y: contain;
-
-    scrollbar-width: thin;
-    scrollbar-color: #c5cbd0 transparent;
+.soc-analyst-table .MuiTableHead-root .MuiTableCell-root {
+    background: #f6f8fb;
+    font-weight: 600;
+}
+.soc-analyst-table .MuiTableBody-root tr:hover { background: #f6f8fb;}
+.soc-analyst-table .MuiTableContainer-root { overflow-x: auto;}
+.soc-analyst-table .MuiTablePagination-toolbar {
+    min-height: 40px;
 }
 
-.soc-admin-chart-scroll .taipy-chart { margin: 0;}
+/* Адаптивное отображение */
+@media (max-width: 1000px) {
+    .soc-admin-panels { grid-template-columns: 1fr; }
+    .soc-admin .soc-metrics { grid-template-columns: repeat(3, minmax(0, 1fr));}
+}

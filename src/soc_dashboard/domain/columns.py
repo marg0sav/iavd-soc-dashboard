@@ -37,3 +37,4 @@ class AdminCol:
     SLA_COMPLIANCE = "sla_compliance"
     PERIOD = "period"
     CREATED = "created"
+    SLA_OVERDUE_RATE = "sla_overdue_rate"
