@@ -1,8 +1,7 @@
 import pandas as pd
 import plotly.graph_objects as go
 
-from soc_dashboard.domain.columns import Col, AdminCol
-
+from soc_dashboard.domain.columns import AdminCol, Col
 
 NON_ANALYST_ASSIGNEES = {
     "—",
@@ -16,9 +15,8 @@ def prepare_admin_data(df: pd.DataFrame) -> pd.DataFrame:
 
     assignees = data[Col.ASSIGNEE].astype("string").str.strip()
 
-    valid_assignees = (
-        assignees.notna()
-        & ~assignees.str.casefold().isin(NON_ANALYST_ASSIGNEES)
+    valid_assignees = assignees.notna() & ~assignees.str.casefold().isin(
+        NON_ANALYST_ASSIGNEES
     )
 
     data = data.loc[valid_assignees].copy()
@@ -33,11 +31,10 @@ def prepare_admin_data(df: pd.DataFrame) -> pd.DataFrame:
 
     return data
 
+
 def get_processing_minutes(data: pd.DataFrame) -> pd.Series:
     """Получение корректного времени обработки карточек в минутах."""
-    minutes = (
-        data[Col.CLOSED_AT] - data[Col.TAKEN_AT]
-    ).dt.total_seconds() / 60
+    minutes = (data[Col.CLOSED_AT] - data[Col.TAKEN_AT]).dt.total_seconds() / 60
 
     return minutes.where(minutes.ge(0))
 
@@ -49,17 +46,20 @@ def get_sla_flags(data: pd.DataFrame) -> pd.Series:
         .astype("string")
         .str.strip()
         .str.casefold()
-        .map({
-            "true": True,
-            "1": True,
-            "1.0": True,
-            "да": True,
-            "false": False,
-            "0": False,
-            "0.0": False,
-            "нет": False,
-        })
+        .map(
+            {
+                "true": True,
+                "1": True,
+                "1.0": True,
+                "да": True,
+                "false": False,
+                "0": False,
+                "0.0": False,
+                "нет": False,
+            }
+        )
     )
+
 
 def calculate_admin_metrics(df: pd.DataFrame) -> dict:
     """Расчёт основных показателей работы SOC-аналитиков."""
@@ -74,28 +74,16 @@ def calculate_admin_metrics(df: pd.DataFrame) -> dict:
 
     minutes = get_processing_minutes(data).dropna()
 
-    avg_processing_minutes = (
-        float(minutes.mean())
-        if not minutes.empty
-        else None
-    )
+    avg_processing_minutes = float(minutes.mean()) if not minutes.empty else None
 
-    median_processing_minutes = (
-        float(minutes.median())
-        if not minutes.empty
-        else None
-    )
+    median_processing_minutes = float(minutes.median()) if not minutes.empty else None
 
     sla = get_sla_flags(data)
 
     sla_known = int(sla.notna().sum())
     sla_met = int(sla.eq(False).sum())
 
-    sla_compliance = (
-        sla_met / sla_known * 100
-        if sla_known
-        else None
-    )
+    sla_compliance = sla_met / sla_known * 100 if sla_known else None
 
     return {
         "analysts": int(analysts),
@@ -106,6 +94,7 @@ def calculate_admin_metrics(df: pd.DataFrame) -> dict:
         "median_processing_minutes": median_processing_minutes,
         "sla_compliance": sla_compliance,
     }
+
 
 def build_analyst_summary(df: pd.DataFrame) -> pd.DataFrame:
     """Формирование сводной статистики по SOC-аналитикам."""
@@ -121,36 +110,30 @@ def build_analyst_summary(df: pd.DataFrame) -> pd.DataFrame:
 
     summary = (
         data.groupby(Col.ASSIGNEE)
-        .agg(**{
-            AdminCol.ASSIGNED: (Col.ID, "size"),
-            AdminCol.PROCESSED: ("_closed", "sum"),
-            AdminCol.AVG_PROCESSING: ("_processing_minutes", "mean"),
-            AdminCol.MEDIAN_PROCESSING: ("_processing_minutes", "median"),
-            AdminCol.SLA_KNOWN: ("_sla_known", "sum"),
-            AdminCol.SLA_OVERDUE: ("_sla_overdue", "sum"),
-        })
+        .agg(
+            **{
+                AdminCol.ASSIGNED: (Col.ID, "size"),
+                AdminCol.PROCESSED: ("_closed", "sum"),
+                AdminCol.AVG_PROCESSING: ("_processing_minutes", "mean"),
+                AdminCol.MEDIAN_PROCESSING: ("_processing_minutes", "median"),
+                AdminCol.SLA_KNOWN: ("_sla_known", "sum"),
+                AdminCol.SLA_OVERDUE: ("_sla_overdue", "sum"),
+            }
+        )
         .reset_index()
     )
 
     summary[AdminCol.WORKLOAD] = (
-        summary[AdminCol.ASSIGNED]
-        - summary[AdminCol.PROCESSED]
+        summary[AdminCol.ASSIGNED] - summary[AdminCol.PROCESSED]
     )
 
     summary[AdminCol.COMPLETION_RATE] = (
-        summary[AdminCol.PROCESSED]
-        / summary[AdminCol.ASSIGNED]
-        * 100
+        summary[AdminCol.PROCESSED] / summary[AdminCol.ASSIGNED] * 100
     )
 
     summary[AdminCol.SLA_COMPLIANCE] = (
-        (
-            summary[AdminCol.SLA_KNOWN]
-            - summary[AdminCol.SLA_OVERDUE]
-        )
-        / summary[AdminCol.SLA_KNOWN].where(
-            summary[AdminCol.SLA_KNOWN].gt(0)
-        )
+        (summary[AdminCol.SLA_KNOWN] - summary[AdminCol.SLA_OVERDUE])
+        / summary[AdminCol.SLA_KNOWN].where(summary[AdminCol.SLA_KNOWN].gt(0))
         * 100
     )
 
@@ -161,6 +144,7 @@ def build_analyst_summary(df: pd.DataFrame) -> pd.DataFrame:
 
     return summary.reset_index(drop=True)
 
+
 def format_analyst_name(name: str) -> str:
     """Сокращение ФИО сотрудника до фамилии и инициалов."""
     parts = name.split()
@@ -168,11 +152,10 @@ def format_analyst_name(name: str) -> str:
     if len(parts) < 2:
         return name
 
-    initials = " ".join(
-        f"{part[0]}." for part in parts[1:]
-    )
+    initials = " ".join(f"{part[0]}." for part in parts[1:])
 
     return f"{parts[0]} {initials}"
+
 
 def build_analyst_workload_figure(
     summary: pd.DataFrame,
@@ -180,11 +163,10 @@ def build_analyst_workload_figure(
     """Диаграмма нагрузки по SOC-аналитикам."""
     figure = go.Figure()
 
-    data = (
-        summary.sort_values(
-            [AdminCol.WORKLOAD, AdminCol.ASSIGNED],
-            ascending=False, ) .copy()
-    )
+    data = summary.sort_values(
+        [AdminCol.WORKLOAD, AdminCol.ASSIGNED],
+        ascending=False,
+    ).copy()
 
     figure.update_layout(
         height=max(320, len(data) * 25 + 80),
@@ -243,11 +225,7 @@ def build_analyst_workload_figure(
         y=names,
         orientation="h",
         marker_color="#7199B7",
-        hovertemplate=(
-            "%{y}<br>"
-            "Обработано: %{x:d}"
-            "<extra></extra>"
-        ),
+        hovertemplate=("%{y}<br>Обработано: %{x:d}<extra></extra>"),
     )
 
     figure.add_bar(
@@ -256,11 +234,7 @@ def build_analyst_workload_figure(
         y=names,
         orientation="h",
         marker_color="#E69C55",
-        hovertemplate=(
-            "%{y}<br>"
-            "Незакрытых карточек: %{x:d}"
-            "<extra></extra>"
-        ),
+        hovertemplate=("%{y}<br>Незакрытых карточек: %{x:d}<extra></extra>"),
     )
 
     figure.update_yaxes(
@@ -270,6 +244,7 @@ def build_analyst_workload_figure(
     )
 
     return figure
+
 
 def build_processing_dynamics(df: pd.DataFrame) -> pd.DataFrame:
     """Расчёт динамики создания и закрытия карточек по месяцам."""
@@ -289,15 +264,9 @@ def build_processing_dynamics(df: pd.DataFrame) -> pd.DataFrame:
             ]
         )
 
-    created_months = (
-        created.dt.tz_localize(None)
-        .dt.to_period("M")
-    )
+    created_months = created.dt.tz_localize(None).dt.to_period("M")
 
-    closed_months = (
-        closed.dt.tz_localize(None)
-        .dt.to_period("M")
-    )
+    closed_months = closed.dt.tz_localize(None).dt.to_period("M")
 
     periods = pd.period_range(
         start=dates.min().strftime("%Y-%m"),
@@ -305,21 +274,18 @@ def build_processing_dynamics(df: pd.DataFrame) -> pd.DataFrame:
         freq="M",
     )
 
-    created_counts = (
-        created_months.value_counts()
-        .reindex(periods, fill_value=0)
+    created_counts = created_months.value_counts().reindex(periods, fill_value=0)
+
+    closed_counts = closed_months.value_counts().reindex(periods, fill_value=0)
+
+    return pd.DataFrame(
+        {
+            AdminCol.PERIOD: periods.to_timestamp(),
+            AdminCol.CREATED: created_counts.to_numpy(),
+            AdminCol.PROCESSED: closed_counts.to_numpy(),
+        }
     )
 
-    closed_counts = (
-        closed_months.value_counts()
-        .reindex(periods, fill_value=0)
-    )
-
-    return pd.DataFrame({
-        AdminCol.PERIOD: periods.to_timestamp(),
-        AdminCol.CREATED: created_counts.to_numpy(),
-        AdminCol.PROCESSED: closed_counts.to_numpy(),
-    })
 
 def build_processing_dynamics_figure(
     dynamics: pd.DataFrame,
@@ -410,6 +376,7 @@ def build_processing_dynamics_figure(
 
     return figure
 
+
 def format_processing_time(minutes: float) -> str:
     """Форматирование времени обработки в удобных единицах."""
     if pd.isna(minutes) or minutes < 0:
@@ -434,6 +401,7 @@ def format_processing_time(minutes: float) -> str:
     secs = int(seconds % 60)
 
     return f"{mins} мин {secs} с"
+
 
 def build_processing_boxplot_figure(df: pd.DataFrame) -> go.Figure:
     """Box Plot времени обработки по аналитикам."""
@@ -469,10 +437,7 @@ def build_processing_boxplot_figure(df: pd.DataFrame) -> go.Figure:
     )
     data = data.sort_values(Col.ASSIGNEE)
 
-    labels = {
-        name: format_analyst_name(name)
-        for name in order
-    }
+    labels = {name: format_analyst_name(name) for name in order}
 
     for analyst in order:
         analyst_data = data.loc[
@@ -579,7 +544,7 @@ def build_processing_boxplot_figure(df: pd.DataFrame) -> go.Figure:
             "size": 12,
             "color": "#625c5a",
         },
-       xaxis={
+        xaxis={
             "title": "Время обработки (лог. шкала)",
             "type": "log",
             "gridcolor": "#E8ECF0",
@@ -631,16 +596,13 @@ def build_processing_boxplot_figure(df: pd.DataFrame) -> go.Figure:
 
     return figure
 
+
 def build_sla_dynamics(df: pd.DataFrame) -> pd.DataFrame:
     """Расчёт статистики SLA по сотрудникам и месяцам."""
     data = prepare_admin_data(df)
     data = data.dropna(subset=[Col.CREATED]).copy()
 
-    data[AdminCol.PERIOD] = (
-        data[Col.CREATED]
-        .dt.tz_localize(None)
-        .dt.to_period("M")
-    )
+    data[AdminCol.PERIOD] = data[Col.CREATED].dt.tz_localize(None).dt.to_period("M")
 
     sla = get_sla_flags(data)
 
@@ -649,23 +611,24 @@ def build_sla_dynamics(df: pd.DataFrame) -> pd.DataFrame:
 
     summary = (
         data.groupby([AdminCol.ASSIGNEE, AdminCol.PERIOD])
-        .agg(**{
-            AdminCol.ASSIGNED: (Col.ID, "size"),
-            AdminCol.SLA_KNOWN: ("_sla_known", "sum"),
-            AdminCol.SLA_OVERDUE: ("_sla_overdue", "sum"),
-        })
+        .agg(
+            **{
+                AdminCol.ASSIGNED: (Col.ID, "size"),
+                AdminCol.SLA_KNOWN: ("_sla_known", "sum"),
+                AdminCol.SLA_OVERDUE: ("_sla_overdue", "sum"),
+            }
+        )
         .reset_index()
     )
 
     summary[AdminCol.SLA_OVERDUE_RATE] = (
         summary[AdminCol.SLA_OVERDUE]
-        / summary[AdminCol.SLA_KNOWN].where(
-            summary[AdminCol.SLA_KNOWN].gt(0)
-        )
+        / summary[AdminCol.SLA_KNOWN].where(summary[AdminCol.SLA_KNOWN].gt(0))
         * 100
     )
 
     return summary
+
 
 def build_sla_heatmap_figure(
     summary: pd.DataFrame,
@@ -688,29 +651,21 @@ def build_sla_heatmap_figure(
         return figure
 
     # Общая статистика для сортировки сотрудников.
-    totals = (
-        summary.groupby(AdminCol.ASSIGNEE)[
-            [AdminCol.SLA_KNOWN, AdminCol.SLA_OVERDUE]
-        ]
-        .sum()
-    )
+    totals = summary.groupby(AdminCol.ASSIGNEE)[
+        [AdminCol.SLA_KNOWN, AdminCol.SLA_OVERDUE]
+    ].sum()
 
     totals[AdminCol.SLA_OVERDUE_RATE] = (
         totals[AdminCol.SLA_OVERDUE]
-        / totals[AdminCol.SLA_KNOWN].where(
-            totals[AdminCol.SLA_KNOWN].gt(0)
-        )
+        / totals[AdminCol.SLA_KNOWN].where(totals[AdminCol.SLA_KNOWN].gt(0))
         * 100
     )
 
-    names = (
-        totals.sort_values(
-            AdminCol.SLA_OVERDUE_RATE,
-            ascending=False,
-            na_position="last",
-        )
-        .index.tolist()
-    )
+    names = totals.sort_values(
+        AdminCol.SLA_OVERDUE_RATE,
+        ascending=False,
+        na_position="last",
+    ).index.tolist()
 
     periods = pd.period_range(
         start=summary[AdminCol.PERIOD].min(),
@@ -720,14 +675,11 @@ def build_sla_heatmap_figure(
 
     # Формирование матриц для тепловой карты.
     def build_matrix(column):
-        return (
-            summary.pivot(
-                index=AdminCol.ASSIGNEE,
-                columns=AdminCol.PERIOD,
-                values=column,
-            )
-            .reindex(index=names, columns=periods)
-        )
+        return summary.pivot(
+            index=AdminCol.ASSIGNEE,
+            columns=AdminCol.PERIOD,
+            values=column,
+        ).reindex(index=names, columns=periods)
 
     rates = build_matrix(AdminCol.SLA_OVERDUE_RATE)
     assigned = build_matrix(AdminCol.ASSIGNED).fillna(0)
@@ -750,11 +702,7 @@ def build_sla_heatmap_figure(
 
             rate = rates.loc[analyst, period]
 
-            rate_text = (
-                f"{rate:.1f}%"
-                if pd.notna(rate)
-                else "Нет данных"
-            )
+            rate_text = f"{rate:.1f}%" if pd.notna(rate) else "Нет данных"
 
             row.append(
                 f"<b>{analyst}</b><br>"
@@ -771,10 +719,7 @@ def build_sla_heatmap_figure(
     # -1 используется только для отображения отсутствующих данных.
     values = rates.fillna(-1)
 
-    period_labels = [
-        period.strftime("%m.%Y")
-        for period in periods
-    ]
+    period_labels = [period.strftime("%m.%Y") for period in periods]
 
     figure.add_trace(
         go.Heatmap(
@@ -841,10 +786,7 @@ def build_sla_heatmap_figure(
             "categoryorder": "array",
             "categoryarray": names,
             "tickvals": names,
-            "ticktext": [
-                format_analyst_name(name)
-                for name in names
-            ],
+            "ticktext": [format_analyst_name(name) for name in names],
             "automargin": True,
             "fixedrange": True,
             "showgrid": False,

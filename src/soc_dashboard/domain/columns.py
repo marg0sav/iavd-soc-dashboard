@@ -22,6 +22,7 @@ DATETIME_COLUMNS = (
     Col.TAKEN_AT,
 )
 
+
 class AdminCol:
     """Названия столбцов сводной статистики SOC-аналитиков."""
 
