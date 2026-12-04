@@ -138,10 +138,9 @@ def load_incident(state, entity_id):
 def on_row_selected(state, var_name, payload):
     index = payload.get("index")
 
-    if index in state.pure_test_df.index:
-        entity_id = state.pure_test_df.loc[index, Col.ID]
+    if index in state.predictions_df.index:
+        entity_id = state.predictions_df.loc[index, Col.ID]
         load_incident(state, entity_id)
-        state.card_open = True
 
 
 def close_card(state):
