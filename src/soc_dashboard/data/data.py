@@ -45,9 +45,6 @@ def get_ml_model_metadata() -> MLModelMetadata | None:
     if not PATH_TO_ML_MODEL_METADATA.is_file():
         return None
 
-    if not PATH_TO_ML_MODEL_METADATA.exists():
-        return None
-
     try:
         with open(PATH_TO_ML_MODEL_METADATA, encoding="utf-8") as json_file:
             return MLModelMetadata.from_dict(json.load(json_file))
@@ -75,25 +72,6 @@ def get_ml_model() -> SocCatBoostModel | None:
 
     return SocCatBoostModel(PATH_TO_MODEL_DIRECTORY)
 
-
-@cache
-def get_pure_test_predictions() -> pd.DataFrame | None:
-    """Прогнозы модели на pure_test, None - если нет модели или выборки."""
-    model = get_ml_model()
-    if model is None:
-        return None
-
-    pure_test_data_service = get_pure_test_data_service()
-    if pure_test_data_service is None:
-        return None
-
-    incidents = pure_test_data_service.repository.get_all()
-
-    return build_prediction_table(
-        incidents,
-        model.predict_positive_probabilities(incidents),
-        model.threshold,
-    )
 
 @cache
 def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFrame] | None:
@@ -183,14 +161,3 @@ def get_group_incidents(team: int) -> pd.DataFrame | None:
         raise ValueError(f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}")
 
     return (incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index())
-
-def get_group_shap_values(team: int) -> pd.DataFrame | None:
-    ml_model = get_ml_model()
-    if ml_model is None:
-        return None
-
-    incidents = get_group_incidents(team)
-    if incidents is None:
-        return None
-
-    return ml_model.get_group_shap_values(incidents)
