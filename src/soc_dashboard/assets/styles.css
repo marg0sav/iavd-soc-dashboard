@@ -273,7 +273,7 @@ body {
 /* Адаптивное отображение */
 @media (max-width: 1000px) {
     .soc-admin-panels { grid-template-columns: 1fr; }
-    .soc-admin .soc-metrics { grid-template-columns: repeat(3, minmax(0, 1fr));}
+    .soc-admin .soc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr));}
 }
 
 /* ===== ML page ===== */
@@ -281,6 +281,10 @@ body {
 .soc-ml-page {
     --ml-chart-height: 280px;
     gap: 12px;
+}
+
+.soc-ml-page .soc-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .soc-ml-page .soc-panel {
@@ -402,7 +406,7 @@ body {
 
 @media (max-width: 1000px) {
     .soc-ml-page .soc-metrics {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
     .soc-ml-meta-grid {
@@ -415,9 +419,17 @@ body {
     }
 }
 
-@media (max-width: 600px) {
-    .soc-ml-page .soc-metrics,
-    .soc-ml-meta-grid {
+@media (max-width: 1000px) {
+    .soc-ml-page .soc-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .soc-ml-meta-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .soc-ml-three-grid,
+    .soc-ml-two-grid {
+        grid-template-columns: 1fr;
     }
 }

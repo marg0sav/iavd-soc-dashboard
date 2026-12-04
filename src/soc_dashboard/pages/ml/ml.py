@@ -3,7 +3,11 @@ from datetime import datetime
 import pandas as pd
 import taipy.gui.builder as tgb
 
-from soc_dashboard.analytics import (build_confusion_matrix_figure, build_shap_figure, build_group_shap_figure, build_threshold_figure)
+from soc_dashboard.analytics import (build_confusion_matrix_figure,
+                                    build_shap_figure,
+                                    build_group_shap_figure, 
+                                    build_threshold_figure,
+                                    build_classification_sankey_figure,)
 from soc_dashboard.data.data import (
     get_card_groups,
     get_dataset_results,
@@ -25,6 +29,13 @@ confusion_figure = (
     None
     if ml_model_metadata is None
     else build_confusion_matrix_figure(ml_model_metadata.confusion_matrix)
+)
+classification_sankey_figure = (
+    None
+    if ml_model_metadata is None
+    else build_classification_sankey_figure(
+        ml_model_metadata.confusion_matrix
+    )
 )
 threshold_metrics = get_threshold_metrics()
 
@@ -228,18 +239,6 @@ with tgb.Page() as ml_page, tgb.part(
                     "Баланс Precision и Recall",
                     "",
                 ),
-                (
-                    "Ложные тревоги",
-                    "—",
-                    "False Positive (FP)",
-                    "metric-fp",
-                ),
-                (
-                    "Пропуски",
-                    "—",
-                    "False Negative (FN)",
-                    "metric-fn",
-                ),
             ):
                 with tgb.part(
                     class_name=f"soc-metric {css_class}".strip()
@@ -341,12 +340,41 @@ with tgb.Page() as ml_page, tgb.part(
                         class_name="soc-ml-placeholder-note",
                     )
 
-            # Будущие визуализации
-            build_placeholder(
-                "Потоки классификации",
-                "Диаграмма Sankey для анализа потоков "
-                "правильных и ошибочных прогнозов.",
-            )
+
+            # Потоки классификации
+            with tgb.part(class_name="soc-panel"):
+                tgb.text(
+                    "### Потоки классификации",
+                    mode="md",
+                )
+
+                with tgb.part(
+                    render="{selected_dataset == 'test'}",
+                ):
+                    tgb.chart(
+                        figure="{classification_sankey_figure}",
+                        width="100%",
+                        height="280px",
+                        plot_config="{confusion_chart_config}",
+                    )
+
+                    tgb.text(
+                        f"Тестовая выборка, порог="
+                        f"{ml_model_metadata.threshold}",
+                        class_name="soc-panel-note",
+                    )
+
+                with tgb.part(
+                    render="{selected_dataset != 'test'}",
+                ):
+                    with tgb.part(
+                        class_name="soc-ml-placeholder",
+                    ):
+                        tgb.text(
+                            "Доступно для тестового набора",
+                            class_name="soc-ml-placeholder-note",
+                        )
+
 
 
             with tgb.part(class_name="soc-panel"):

@@ -760,3 +760,108 @@ def build_threshold_figure(
     )
 
     return fig
+
+
+def build_classification_sankey_figure(
+    confusion_matrix,
+) -> go.Figure:
+    """Диаграмма потоков классификации модели."""
+
+    tp = confusion_matrix.tp
+    tn = confusion_matrix.tn
+    fp = confusion_matrix.fp
+    fn = confusion_matrix.fn
+
+    total = tp + tn + fp + fn
+
+    values = [tp, fn, fp, tn]
+
+    percentages = [
+        value / total * 100 if total else 0
+        for value in values
+    ]
+
+    fig = go.Figure(
+        go.Sankey(
+            arrangement="fixed",
+            node=dict(
+                pad=20,
+                thickness=16,
+                line=dict(
+                    color="rgba(0, 0, 0, 0)",
+                    width=0,
+                ),
+                label=[
+                    "Решён",
+                    "False Positive",
+                    "Решён",
+                    "False Positive",
+                ],
+                color=[
+                    "#3684b9",
+                    "#94a3b8",
+                    "#3684b9",
+                    "#94a3b8",
+                ],
+                x=[0.02, 0.02, 0.98, 0.98],
+                y=[0.05, 0.55, 0.15, 0.75],
+                hovertemplate=(
+                    "%{label}<br>"
+                    "Карточек: %{value:,.0f}"
+                    "<extra></extra>"
+                ),
+            ),
+            link=dict(
+                source=[0, 0, 1, 1],
+                target=[2, 3, 2, 3],
+                value=values,
+                color=[
+                    "rgba(54, 132, 185, 0.55)",
+                    "rgba(212, 84, 104, 0.75)",
+                    "rgba(197, 138, 46, 0.65)",
+                    "rgba(148, 163, 184, 0.45)",
+                ],
+                label=[
+                    "TP — обнаруженные инциденты",
+                    "FN — пропущенные инциденты",
+                    "FP — ложные тревоги",
+                    "TN — верно отклонённые тревоги",
+                ],
+                customdata=percentages,
+                hovertemplate=(
+                    "%{label}<br>"
+                    "Карточек: %{value:,.0f}<br>"
+                    "Доля выборки: %{customdata:.1f}%"
+                    "<extra></extra>"
+                ),
+            ),
+        )
+    )
+
+    fig.add_annotation(
+        x=0,
+        y=1.15,
+        xref="paper",
+        yref="paper",
+        text="Реальный класс",
+        showarrow=False,
+        xanchor="left",
+    )
+
+    fig.add_annotation(
+        x=1,
+        y=1.15,
+        xref="paper",
+        yref="paper",
+        text="Прогноз модели",
+        showarrow=False,
+        xanchor="right",
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        margin=dict(l=10, r=10, t=35, b=15),
+        font=dict(size=12),
+    )
+
+    return fig
