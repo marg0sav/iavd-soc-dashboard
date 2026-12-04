@@ -25,6 +25,14 @@ PATH_TO_PURE_TEST_DATA = (
     Path(__file__).resolve().parents[3] / "data" / "pure_test.parquet"
 )
 
+PATH_TO_GROUP_INCIDENTS = (
+    Path(__file__).resolve().parents[3] / "data" / "iavd_ml_dataset.parquet"
+)
+
+PATH_TO_CARD_GROUPS = (
+    Path(__file__).resolve().parents[3] / "data" / "cards_practice.xlsx"
+)
+
 
 @cache
 def get_incident_service() -> IncidentService:
@@ -36,9 +44,6 @@ def get_incident_service() -> IncidentService:
 def get_ml_model_metadata() -> MLModelMetadata | None:
     """Метаданные ML-модели из metadata.json, None - если модель не обучена."""
     if not PATH_TO_ML_MODEL_METADATA.is_file():
-        return None
-
-    if not PATH_TO_ML_MODEL_METADATA.exists():
         return None
 
     try:
@@ -70,36 +75,103 @@ def get_ml_model() -> SocCatBoostModel | None:
 
 
 @cache
-def get_pure_test_predictions() -> pd.DataFrame | None:
-    """Прогнозы модели на pure_test, None - если нет модели или выборки."""
+def get_dataset_results(
+    dataset: str = "test",
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     model = get_ml_model()
     if model is None:
         return None
 
-    pure_test_data_service = get_pure_test_data_service()
-    if pure_test_data_service is None:
+    if dataset == "test":
+        service = get_pure_test_data_service()
+        if service is None:
+            return None
+        incidents = service.repository.get_all()
+    else:
+        incidents = get_group_incidents(int(dataset))
+
+    if incidents is None or incidents.empty:
         return None
 
-    incidents = pure_test_data_service.repository.get_all()
-
-    return build_prediction_table(
+    predictions = build_prediction_table(
         incidents,
         model.predict_positive_probabilities(incidents),
         model.threshold,
     )
 
+    if dataset != "test":
+        predictions = (
+            predictions.set_index(Col.ID).loc[incidents[Col.ID].tolist()].reset_index()
+        )
 
-def get_incident_shap_values(entity_id: str) -> pd.DataFrame | None:
+    shap_values = model.get_group_shap_values(incidents)
+
+    return predictions, shap_values
+
+
+def get_incident_shap_values(
+    entity_id: str, dataset: str = "test"
+) -> pd.DataFrame | None:
     ml_model = get_ml_model()
-    pure_test_service = get_pure_test_data_service()
+    service = (
+        get_pure_test_data_service()
+        if dataset == "test"
+        else get_group_incident_service()
+    )
 
-    if ml_model is None or pure_test_service is None:
+    if ml_model is None or service is None:
         return None
 
-    incidents = pure_test_service.repository.get_all()
+    incidents = service.repository.get_all()
     features = incidents.loc[incidents[Col.ID] == entity_id]
 
     if features.empty:
         return None
 
     return ml_model.get_shap_values(features)
+
+
+@cache
+def get_card_groups() -> pd.DataFrame | None:
+    if not PATH_TO_CARD_GROUPS.is_file():
+        return None
+
+    groups = pd.read_excel(
+        PATH_TO_CARD_GROUPS,
+        sheet_name="cards_practice",
+        dtype={Col.ID: "string"},
+    )
+
+    groups = groups[["team", "rank_in_team", Col.ID]].copy()
+    groups[Col.ID] = groups[Col.ID].str.strip()
+
+    return groups.sort_values(["team", "rank_in_team"])
+
+
+@cache
+def get_group_incident_service() -> IncidentService | None:
+    if not PATH_TO_GROUP_INCIDENTS.is_file():
+        return None
+
+    return IncidentService(IncidentRepository(PATH_TO_GROUP_INCIDENTS))
+
+
+def get_group_incidents(team: int) -> pd.DataFrame | None:
+    groups = get_card_groups()
+    service = get_group_incident_service()
+
+    if groups is None or service is None:
+        return None
+
+    selected_ids = groups.loc[groups["team"] == team, Col.ID]
+    if selected_ids.empty:
+        return None
+
+    incidents = service.repository.get_all()
+    missing_ids = selected_ids[~selected_ids.isin(incidents[Col.ID])]
+    if not missing_ids.empty:
+        raise ValueError(
+            f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}"
+        )
+
+    return incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index()
