@@ -29,8 +29,44 @@ confusion_figure = (
 # Выключаем plotly инстурменты.
 confusion_chart_config = {"displayModeBar": False, "responsive": True}
 
-# Прогнозы на pure_test считаются один раз при запуске
-pure_test_df = get_pure_test_predictions()
+# Тестовый набор выбран по умолчанию.
+selected_dataset = "test"
+card_groups = get_card_groups()
+dataset_options = [("test", "Тестовый набор")]
+
+if card_groups is not None:
+    dataset_options.extend(
+        (str(team), f"Набор {team}")
+        for team in sorted(card_groups["team"].unique())
+    )
+
+empty_predictions_df = pd.DataFrame(
+    {
+        Col.ID: pd.Series(dtype="string"),
+        Col.CREATED: pd.Series(dtype="datetime64[ns, UTC]"),
+        Col.NAME: pd.Series(dtype="string"),
+        Col.SEVERITY: pd.Series(dtype="string"),
+        PredictionCol.PROBABILITY: pd.Series(dtype="float64"),
+        PredictionCol.PREDICTED: pd.Series(dtype="string"),
+        PredictionCol.ACTUAL: pd.Series(dtype="string"),
+        PredictionCol.RESULT: pd.Series(dtype="string"),
+    }
+)
+
+dataset_results = get_dataset_results(selected_dataset)
+
+predictions_df = (
+    dataset_results[0]
+    if dataset_results is not None
+    else empty_predictions_df.copy()
+)
+dataset_shap_figure = (
+    build_group_shap_figure(dataset_results[1])
+    if dataset_results is not None
+    else None
+)
+dataset_available = dataset_results is not None
+dataset_message = "Нет модели или данных для выбранного набора."
 
 # Подсветка строк, где модель ошиблась
 PREDICTION_ROW_CLASSES = {
