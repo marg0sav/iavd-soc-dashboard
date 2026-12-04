@@ -86,6 +86,12 @@ selected_title = "Выберите инцидент"
 shap_figure = None
 shap_available = False
 
+def format_incident_name(state, value, index, row, column_name):
+    if pd.isna(value):
+        return ""
+
+    text = str(value)
+    return text if len(text) <= 40 else text[:39] + "…"
 
 def load_incident(state, entity_id):
     state.card_df = get_pure_test_data_service().get_card(entity_id)
