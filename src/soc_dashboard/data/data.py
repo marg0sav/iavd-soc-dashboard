@@ -126,14 +126,18 @@ def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFr
     return predictions, shap_values
 
 
-def get_incident_shap_values(entity_id: str) -> pd.DataFrame | None:
+def get_incident_shap_values(entity_id: str, dataset: str = "test") -> pd.DataFrame | None:
     ml_model = get_ml_model()
-    pure_test_service = get_pure_test_data_service()
+    service = (
+        get_pure_test_data_service()
+        if dataset == "test"
+        else get_group_incident_service()
+    )
 
-    if ml_model is None or pure_test_service is None:
+    if ml_model is None or service is None:
         return None
 
-    incidents = pure_test_service.repository.get_all()
+    incidents = service.repository.get_all()
     features = incidents.loc[incidents[Col.ID] == entity_id]
 
     if features.empty:
