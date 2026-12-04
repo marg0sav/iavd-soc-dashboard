@@ -93,6 +93,28 @@ def format_incident_name(state, value, index, row, column_name):
     text = str(value)
     return text if len(text) <= 40 else text[:39] + "…"
 
+def on_dataset_changed(state, var_name, value):
+    state.selected_dataset = value or "test"
+    state.card_open = False
+
+    state.predictions_df = empty_predictions_df.copy()
+    state.dataset_shap_figure = None
+    state.dataset_available = False
+    state.dataset_message = "Нет модели или данных для выбранного набора."
+
+    try:
+        results = get_dataset_results(state.selected_dataset)
+    except ValueError as error:
+        state.dataset_message = str(error)
+        return
+
+    if results is None:
+        return
+
+    state.predictions_df = results[0]
+    state.dataset_shap_figure = build_group_shap_figure(results[1])
+    state.dataset_available = True
+
 def load_incident(state, entity_id):
     state.card_df = get_pure_test_data_service().get_card(entity_id)
     state.selected_title = f"Инцидент {entity_id}"
