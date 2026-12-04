@@ -15,7 +15,6 @@ from soc_dashboard.data.data import (
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.inference.evaluation import PredictionCol, PredictionResult
 from soc_dashboard.service import empty_card
-
 # Метаданные статичны и читаются один раз при запуске,
 # поэтому страница строится из готовых значений, без переменных состояния
 ml_model_metadata = get_ml_model_metadata()
@@ -93,6 +92,7 @@ def format_incident_name(state, value, index, row, column_name):
     text = str(value)
     return text if len(text) <= 40 else text[:39] + "…"
 
+
 def on_dataset_changed(state, var_name, value):
     state.selected_dataset = value or "test"
     state.card_open = False
@@ -114,6 +114,7 @@ def on_dataset_changed(state, var_name, value):
     state.predictions_df = results[0]
     state.dataset_shap_figure = build_group_shap_figure(results[1])
     state.dataset_available = True
+
 
 def load_incident(state, entity_id):
     incident_service = (
@@ -147,7 +148,7 @@ def close_card(state):
     state.card_open = False
 
 
-with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard"):
+with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
     with tgb.part(class_name="soc-toolbar"):
         tgb.text("## Модель", mode="md")
 
@@ -164,7 +165,7 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard"):
     if ml_model_metadata is None:
         tgb.text("Модель не обучена/отсутвуют метаданные модели.")
     else:
-        with tgb.part(class_name="soc-metrics"):
+        with tgb.part(class_name="soc-metrics", render="{selected_dataset == 'test'}"):
             for label, value in (
                 ("Accuracy", ml_model_metadata.metrics.accuracy),
                 ("Precision", ml_model_metadata.metrics.precision),
@@ -210,26 +211,47 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard"):
                     class_name="soc-panel-note",
                 )
 
-        with tgb.part(class_name="soc-panel"):
-            with tgb.part(class_name="soc-toolbar"):
-                tgb.text("## Прогнозы на отложенной выборке:", mode="md")
+        with tgb.part(render="{dataset_available}"):
+            with tgb.part(class_name="soc-ml-results"):
+                with tgb.part(class_name="soc-panel"):
+                    with tgb.part(class_name="soc-toolbar"):
+                        tgb.text(
+                            "## Прогнозы выбранного набора:",
+                            mode="md",
+                        )
 
-            if pure_test_df is None:
-                tgb.text("Нет модели или выборки для расчета.")
-            else:
-                tgb.table(
-                    "{pure_test_df}",
-                    editable=False,
-                    filter=True,
-                    page_size=100,
-                    page_size_options=[20, 100, 250, 500],
-                    width="100%",
-                    height="520px",
-                    date_format="dd.MM.yyyy HH:mm",
-                    on_action=on_row_selected,
-                    row_class_name=prediction_row_class,
-                    class_name="soc-ml-predictions",
-                )
+                    tgb.table(
+                        "{predictions_df}",
+                        editable=False,
+                        filter=True,
+                        page_size=100,
+                        page_size_options=[20, 100, 250, 500],
+                        width="100%",
+                        height="280px",
+                        format_fn__Наименование=format_incident_name,
+                        date_format="dd.MM.yyyy HH:mm",
+                        on_action=on_row_selected,
+                        row_class_name=prediction_row_class,
+                        class_name="soc-ml-predictions",
+                    )
+
+                with tgb.part(class_name="soc-panel"):
+                    with tgb.part(class_name="soc-toolbar"):
+                        tgb.text("## Влияние признаков:", mode="md")
+
+                    tgb.chart(
+                        figure="{dataset_shap_figure}",
+                        width="100%",
+                        height="280px",
+                        plot_config="{confusion_chart_config}",
+                    )
+                    tgb.text(
+                        "Средний модуль SHAP по выбранному набору.",
+                        class_name="soc-panel-note",
+                    )
+
+        with tgb.part(render="{not dataset_available}"):
+            tgb.text("{dataset_message}")
 
     with tgb.dialog(
         "{card_open}",
