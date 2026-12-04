@@ -116,12 +116,23 @@ def on_dataset_changed(state, var_name, value):
     state.dataset_available = True
 
 def load_incident(state, entity_id):
-    state.card_df = get_pure_test_data_service().get_card(entity_id)
+    incident_service = (
+        get_pure_test_data_service()
+        if state.selected_dataset == "test"
+        else get_group_incident_service()
+    )
+
+    if incident_service is None:
+        state.card_open = False
+        return
+
+    state.card_df = incident_service.get_card(entity_id)
     state.selected_title = f"Инцидент {entity_id}"
 
-    shap_df = get_incident_shap_values(entity_id)
+    shap_df = get_incident_shap_values(entity_id, dataset=state.selected_dataset)
     state.shap_available = shap_df is not None
     state.shap_figure = build_shap_figure(shap_df) if state.shap_available else None
+    state.card_open = True
 
 
 def on_row_selected(state, var_name, payload):
