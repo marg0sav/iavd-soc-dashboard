@@ -149,3 +149,14 @@ def get_group_incidents(team: int) -> pd.DataFrame | None:
         raise ValueError(f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}")
 
     return (incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index())
+
+def get_group_shap_values(team: int) -> pd.DataFrame | None:
+    ml_model = get_ml_model()
+    if ml_model is None:
+        return None
+
+    incidents = get_group_incidents(team)
+    if incidents is None:
+        return None
+
+    return ml_model.get_group_shap_values(incidents)
