@@ -151,6 +151,16 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard"):
     with tgb.part(class_name="soc-toolbar"):
         tgb.text("## Модель", mode="md")
 
+        tgb.selector(
+            "{selected_dataset}",
+            lov=dataset_options,
+            label="Набор карточек",
+            dropdown=True,
+            value_by_id=True,
+            width="240px",
+            on_change=on_dataset_changed,
+        )
+
     if ml_model_metadata is None:
         tgb.text("Модель не обучена/отсутвуют метаданные модели.")
     else:
