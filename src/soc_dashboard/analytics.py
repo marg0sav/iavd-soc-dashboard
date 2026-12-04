@@ -692,7 +692,7 @@ def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
 
     figure.update_layout(
         xaxis_title="Средний SHAP по набору",
-        height=400,
+        height=280,
         margin={"l": 20, "r": 20, "t": 20, "b": 40},
         yaxis={"automargin": True})
 
