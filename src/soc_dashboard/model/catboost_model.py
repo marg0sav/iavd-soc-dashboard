@@ -92,16 +92,11 @@ class SocCatBoostModel:
     def get_group_shap_values(self, features: pd.DataFrame) -> pd.DataFrame:
         """Средний модуль вклада каждого признака по группе карточек."""
         pool = self._make_pool(features)
-        shap_values = self._model.get_feature_importance(
-            pool, type="ShapValues"
-        )
+        shap_values = self._model.get_feature_importance(pool, type="ShapValues")
 
         mean_absolute_values = np.abs(shap_values[:, :-1]).mean(axis=0)
 
-        labels = [
-            _FEATURE_LABELS.get(name, name)
-            for name in self._feature_names
-        ]
+        labels = [_FEATURE_LABELS.get(name, name) for name in self._feature_names]
 
         return pd.DataFrame(
             {

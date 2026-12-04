@@ -33,6 +33,7 @@ PATH_TO_CARD_GROUPS = (
     Path(__file__).resolve().parents[3] / "data" / "cards_practice.xlsx"
 )
 
+
 @cache
 def get_incident_service() -> IncidentService:
     """Сервис инцидентов, общий для всех сессий: данные читаются один раз."""
@@ -74,9 +75,12 @@ def get_ml_model() -> SocCatBoostModel | None:
 
 
 @cache
-def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+def get_dataset_results(
+    dataset: str = "test",
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     model = get_ml_model()
-    if model is None: return None
+    if model is None:
+        return None
 
     if dataset == "test":
         service = get_pure_test_data_service()
@@ -96,15 +100,18 @@ def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFr
     )
 
     if dataset != "test":
-        predictions = (predictions.set_index(Col.ID).loc[incidents[Col.ID]
-                                                         .tolist()].reset_index())
+        predictions = (
+            predictions.set_index(Col.ID).loc[incidents[Col.ID].tolist()].reset_index()
+        )
 
     shap_values = model.get_group_shap_values(incidents)
 
     return predictions, shap_values
 
 
-def get_incident_shap_values(entity_id: str, dataset: str = "test") -> pd.DataFrame | None:
+def get_incident_shap_values(
+    entity_id: str, dataset: str = "test"
+) -> pd.DataFrame | None:
     ml_model = get_ml_model()
     service = (
         get_pure_test_data_service()
@@ -123,12 +130,15 @@ def get_incident_shap_values(entity_id: str, dataset: str = "test") -> pd.DataFr
 
     return ml_model.get_shap_values(features)
 
+
 @cache
 def get_card_groups() -> pd.DataFrame | None:
     if not PATH_TO_CARD_GROUPS.is_file():
         return None
 
-    groups = pd.read_excel(PATH_TO_CARD_GROUPS, sheet_name="cards_practice",
+    groups = pd.read_excel(
+        PATH_TO_CARD_GROUPS,
+        sheet_name="cards_practice",
         dtype={Col.ID: "string"},
     )
 
@@ -137,12 +147,14 @@ def get_card_groups() -> pd.DataFrame | None:
 
     return groups.sort_values(["team", "rank_in_team"])
 
+
 @cache
 def get_group_incident_service() -> IncidentService | None:
     if not PATH_TO_GROUP_INCIDENTS.is_file():
         return None
 
     return IncidentService(IncidentRepository(PATH_TO_GROUP_INCIDENTS))
+
 
 def get_group_incidents(team: int) -> pd.DataFrame | None:
     groups = get_card_groups()
@@ -158,6 +170,8 @@ def get_group_incidents(team: int) -> pd.DataFrame | None:
     incidents = service.repository.get_all()
     missing_ids = selected_ids[~selected_ids.isin(incidents[Col.ID])]
     if not missing_ids.empty:
-        raise ValueError(f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}")
+        raise ValueError(
+            f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}"
+        )
 
-    return (incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index())
+    return incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index()
