@@ -1,13 +1,16 @@
 from datetime import datetime
 
+import pandas as pd
 import taipy.gui.builder as tgb
 
-from soc_dashboard.analytics import build_confusion_matrix_figure, build_shap_figure
+from soc_dashboard.analytics import (build_confusion_matrix_figure, build_shap_figure, build_group_shap_figure)
 from soc_dashboard.data.data import (
+    get_card_groups,
+    get_dataset_results,
+    get_group_incident_service,
     get_incident_shap_values,
     get_ml_model_metadata,
     get_pure_test_data_service,
-    get_pure_test_predictions,
 )
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.inference.evaluation import PredictionCol, PredictionResult
