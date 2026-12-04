@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 from soc_dashboard.domain.columns import Col
+from soc_dashboard.domain.ml_model_metadata import MLModelConfusionMatrix
 
 # Вердикты бинарной задачи, как в notebooks/ml.ipynb: y=1 - "Решён"
 VERDICT_RESOLVED = "Решён"
@@ -56,4 +57,20 @@ def build_prediction_table(
     )
     return table.sort_values(
         PredictionCol.PROBABILITY, ascending=False, ignore_index=True
+    )
+
+def calculate_confusion_matrix(predictions: pd.DataFrame,) -> MLModelConfusionMatrix | None:
+    known = predictions[PredictionCol.ACTUAL].isin([VERDICT_RESOLVED, VERDICT_FALSE_POSITIVE])
+    evaluated = predictions.loc[known]
+
+    if evaluated.empty: return None
+
+    actual = evaluated[PredictionCol.ACTUAL].eq(VERDICT_RESOLVED)
+    predicted = evaluated[PredictionCol.PREDICTED].eq(VERDICT_RESOLVED)
+
+    return MLModelConfusionMatrix(
+        tp=int((actual & predicted).sum()),
+        tn=int((~actual & ~predicted).sum()),
+        fp=int((~actual & predicted).sum()),
+        fn=int((actual & ~predicted).sum()),
     )
