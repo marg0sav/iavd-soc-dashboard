@@ -21,6 +21,8 @@ PATH_TO_ML_MODEL_METADATA = PATH_TO_MODEL_DIRECTORY / "metadata.json"
 
 PATH_TO_ML_MODEL_JOBLIB = PATH_TO_MODEL_DIRECTORY / "model.joblib"
 
+PATH_TO_THRESHOLD_METRICS = PATH_TO_MODEL_DIRECTORY / "threshold_metrics.json"
+
 PATH_TO_PURE_TEST_DATA = (
     Path(__file__).resolve().parents[3] / "data" / "pure_test.parquet"
 )
@@ -53,6 +55,16 @@ def get_ml_model_metadata() -> MLModelMetadata | None:
         # TODO: logger?
         return None
 
+@cache
+def get_threshold_metrics() -> pd.DataFrame | None:
+    """Метрики качества модели при различных порогах классификации."""
+    if not PATH_TO_THRESHOLD_METRICS.is_file():
+        return None
+
+    try:
+        return pd.read_json(PATH_TO_THRESHOLD_METRICS)
+    except (ValueError, OSError):
+        return None
 
 @cache
 def get_pure_test_data_service() -> IncidentService | None:

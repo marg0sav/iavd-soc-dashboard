@@ -3,7 +3,7 @@ from datetime import datetime
 import pandas as pd
 import taipy.gui.builder as tgb
 
-from soc_dashboard.analytics import (build_confusion_matrix_figure, build_shap_figure, build_group_shap_figure)
+from soc_dashboard.analytics import (build_confusion_matrix_figure, build_shap_figure, build_group_shap_figure, build_threshold_figure)
 from soc_dashboard.data.data import (
     get_card_groups,
     get_dataset_results,
@@ -11,6 +11,7 @@ from soc_dashboard.data.data import (
     get_incident_shap_values,
     get_ml_model_metadata,
     get_pure_test_data_service,
+    get_threshold_metrics,
 )
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.inference.evaluation import PredictionCol, PredictionResult
@@ -24,6 +25,18 @@ confusion_figure = (
     None
     if ml_model_metadata is None
     else build_confusion_matrix_figure(ml_model_metadata.confusion_matrix)
+)
+threshold_metrics = get_threshold_metrics()
+
+threshold_figure = (
+    build_threshold_figure(
+        threshold_metrics,
+        ml_model_metadata.threshold,
+    )
+    if ml_model_metadata is not None
+    and threshold_metrics is not None
+    and not threshold_metrics.empty
+    else None
 )
 # Выключаем plotly инстурменты.
 confusion_chart_config = {"displayModeBar": False, "responsive": True}
@@ -147,10 +160,28 @@ def on_row_selected(state, var_name, payload):
 def close_card(state):
     state.card_open = False
 
+def build_placeholder(title, description):
+    """Заглушка для будущей визуализации."""
+    with tgb.part(class_name="soc-panel"):
+        tgb.text(f"### {title}", mode="md")
 
-with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
+        with tgb.part(class_name="soc-ml-placeholder"):
+            tgb.text(
+                "Пока не реализовано",
+                class_name="soc-ml-placeholder-title",
+            )
+            tgb.text(
+                description,
+                class_name="soc-ml-placeholder-note",
+            )
+
+
+with tgb.Page() as ml_page, tgb.part(
+    class_name="soc-dashboard soc-ml-page"
+):
+    # Заголовок и выбор набора карточек
     with tgb.part(class_name="soc-toolbar"):
-        tgb.text("## Модель", mode="md")
+        tgb.text("## Анализ качества модели", mode="md")
 
         tgb.selector(
             "{selected_dataset}",
@@ -163,95 +194,263 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
         )
 
     if ml_model_metadata is None:
-        tgb.text("Модель не обучена/отсутвуют метаданные модели.")
+        tgb.text(
+            "Модель не обучена/отсутствуют метаданные модели."
+        )
     else:
-        with tgb.part(class_name="soc-metrics", render="{selected_dataset == 'test'}"):
-            for label, value in (
-                ("Accuracy", ml_model_metadata.metrics.accuracy),
-                ("Precision", ml_model_metadata.metrics.precision),
-                ("Recall", ml_model_metadata.metrics.recall),
-                ("F1", ml_model_metadata.metrics.f1),
+        # KPI тестового набора
+        with tgb.part(
+            class_name="soc-metrics",
+            render="{selected_dataset == 'test'}",
+        ):
+            for label, value, note, css_class in (
+                (
+                    "Accuracy",
+                    f"{ml_model_metadata.metrics.accuracy:.2%}",
+                    "Доля верных прогнозов",
+                    "",
+                ),
+                (
+                    "Precision",
+                    f"{ml_model_metadata.metrics.precision:.2%}",
+                    "Точность положительных прогнозов",
+                    "",
+                ),
+                (
+                    "Recall",
+                    f"{ml_model_metadata.metrics.recall:.2%}",
+                    "Доля обнаруженных инцидентов",
+                    "",
+                ),
+                (
+                    "F1-score",
+                    f"{ml_model_metadata.metrics.f1:.2%}",
+                    "Баланс Precision и Recall",
+                    "",
+                ),
+                (
+                    "Ложные тревоги",
+                    "—",
+                    "False Positive (FP)",
+                    "metric-fp",
+                ),
+                (
+                    "Пропуски",
+                    "—",
+                    "False Negative (FN)",
+                    "metric-fn",
+                ),
             ):
-                with tgb.part(class_name="soc-metric"):
+                with tgb.part(
+                    class_name=f"soc-metric {css_class}".strip()
+                ):
                     tgb.text(label, class_name="metric-label")
                     tgb.text(value, class_name="metric-value")
+                    tgb.text(note, class_name="metric-note")
 
-            with tgb.part(class_name="soc-panel soc-ml-list"):
-                with tgb.part(class_name="soc-toolbar"):
-                    tgb.text("## Метаданные модели:", mode="md")
+        # Метаданные модели
+        with tgb.part(class_name="soc-panel"):
+            tgb.text("### Метаданные модели", mode="md")
 
-                # Оставляем метаданные на уровне soc-panel.
-                trained_at = datetime.fromisoformat(ml_model_metadata.trained_at)
-                # 196969 -> 196 969
-                # TODO: вынести куда нибудь ?
-                rows = f"{ml_model_metadata.data.rows:,}".replace(",", " ")
+            trained_at = datetime.fromisoformat(
+                ml_model_metadata.trained_at
+            )
+            rows = f"{ml_model_metadata.data.rows:,}".replace(
+                ",", " "
+            )
 
+            with tgb.part(class_name="soc-ml-meta-grid"):
+                for label, value in (
+                    (
+                        "Название задачи",
+                        ml_model_metadata.task,
+                    ),
+                    (
+                        "Алгоритм модели",
+                        ml_model_metadata.algorithm,
+                    ),
+                    (
+                        "Дата обучения",
+                        f"{trained_at:%d.%m.%Y %H:%M} UTC",
+                    ),
+                    (
+                        "Размер выборки",
+                        rows,
+                    ),
+                    (
+                        "Порог классификации",
+                        str(ml_model_metadata.threshold),
+                    ),
+                ):
+                    with tgb.part(
+                        class_name="soc-ml-meta-item"
+                    ):
+                        tgb.text(
+                            label,
+                            class_name="soc-ml-meta-label",
+                        )
+                        tgb.text(
+                            value,
+                            class_name="soc-ml-meta-value",
+                        )
+
+            with tgb.part(class_name="soc-ml-meta-footer"):
                 tgb.text(
-                    f"- **Название задачи:** {ml_model_metadata.task}\n"
-                    f"- **Алгоритм модели:** {ml_model_metadata.algorithm}\n"
-                    f"- **Обучена:** {trained_at:%d.%m.%Y %H:%M} UTC\n"
-                    f"- **Размер выборки:** {rows}\n"
-                    f"- **Датасет:** {ml_model_metadata.data.file}\n"
-                    f"- **Порог:** {ml_model_metadata.threshold}",
-                    mode="md",
+                    f"Датасет: {ml_model_metadata.data.file}",
+                    class_name="soc-panel-note",
                 )
 
-            with tgb.part(class_name="soc-panel soc-ml-confusion"):
-                with tgb.part(class_name="soc-toolbar"):
-                    tgb.text("## Матрица ошибок:", mode="md")
+        # Оценка качества модели
+        tgb.text(
+            "Оценка качества модели",
+            class_name="soc-ml-section-title",
+        )
+
+        with tgb.part(class_name="soc-ml-three-grid"):
+            # Матрица ошибок
+            with tgb.part(
+                class_name="soc-panel",
+                render="{selected_dataset == 'test'}",
+            ):
+                tgb.text("### Матрица ошибок", mode="md")
 
                 tgb.chart(
                     figure="{confusion_figure}",
                     width="100%",
-                    height="260px",
+                    height="280px",
                     plot_config="{confusion_chart_config}",
                 )
+
                 tgb.text(
-                    f"(Тестовая выборка, порог={ml_model_metadata.threshold})",
+                    f"Тестовая выборка, порог="
+                    f"{ml_model_metadata.threshold}",
                     class_name="soc-panel-note",
                 )
 
-        with tgb.part(render="{dataset_available}"):
-            with tgb.part(class_name="soc-ml-results"):
-                with tgb.part(class_name="soc-panel"):
-                    with tgb.part(class_name="soc-toolbar"):
-                        tgb.text(
-                            "## Прогнозы выбранного набора:",
-                            mode="md",
-                        )
+            with tgb.part(
+                class_name="soc-panel",
+                render="{selected_dataset != 'test'}",
+            ):
+                tgb.text("### Матрица ошибок", mode="md")
 
-                    tgb.table(
-                        "{predictions_df}",
-                        editable=False,
-                        filter=True,
-                        page_size=100,
-                        page_size_options=[20, 100, 250, 500],
-                        width="100%",
-                        height="280px",
-                        format_fn__Наименование=format_incident_name,
-                        date_format="dd.MM.yyyy HH:mm",
-                        on_action=on_row_selected,
-                        row_class_name=prediction_row_class,
-                        class_name="soc-ml-predictions",
+                with tgb.part(
+                    class_name="soc-ml-placeholder"
+                ):
+                    tgb.text(
+                        "Доступна для тестового набора",
+                        class_name="soc-ml-placeholder-note",
                     )
 
-                with tgb.part(class_name="soc-panel"):
-                    with tgb.part(class_name="soc-toolbar"):
-                        tgb.text("## Влияние признаков:", mode="md")
+            # Будущие визуализации
+            build_placeholder(
+                "Потоки классификации",
+                "Диаграмма Sankey для анализа потоков "
+                "правильных и ошибочных прогнозов.",
+            )
 
+
+            with tgb.part(class_name="soc-panel"):
+                tgb.text("### Качество и порог", mode="md")
+
+                if threshold_figure is not None:
+                    tgb.chart(
+                        figure="{threshold_figure}",
+                        width="100%",
+                        height="280px",
+                        plot_config="{confusion_chart_config}",
+                    )
+
+                    tgb.text(
+                        "Метрики на валидационной выборке",
+                        class_name="soc-panel-note",
+                    )
+                else:
+                    with tgb.part(class_name="soc-ml-placeholder"):
+                        tgb.text(
+                            "Нет данных для построения графика",
+                            class_name="soc-ml-placeholder-title",
+                        )
+
+        # Анализ проблемных правил и влияния признаков
+        with tgb.part(class_name="soc-ml-two-grid"):
+            build_placeholder(
+                "Проблемные правила",
+                "Двусторонняя диаграмма ложных тревог "
+                "и пропущенных инцидентов.",
+            )
+
+            with tgb.part(class_name="soc-panel"):
+                tgb.text(
+                    "### Влияние признаков",
+                    mode="md",
+                )
+
+                with tgb.part(
+                    render="{dataset_available}"
+                ):
                     tgb.chart(
                         figure="{dataset_shap_figure}",
                         width="100%",
                         height="280px",
                         plot_config="{confusion_chart_config}",
                     )
+
                     tgb.text(
                         "Средний модуль SHAP по выбранному набору.",
                         class_name="soc-panel-note",
                     )
 
+                with tgb.part(
+                    render="{not dataset_available}"
+                ):
+                    tgb.text("{dataset_message}")
+
+        # Интерпретация предсказаний
+        tgb.text(
+            "Интерпретация предсказаний",
+            class_name="soc-ml-section-title",
+        )
+
+        with tgb.part(class_name="soc-ml-two-grid"):
+            build_placeholder(
+                "Распределение влияния признаков",
+                "SHAP Beeswarm — распределение "
+                "значений SHAP по признакам.",
+            )
+
+            build_placeholder(
+                "Объяснение отдельного прогноза",
+                "SHAP Waterfall — вклад признаков "
+                "в предсказание выбранной карточки.",
+            )
+
+        # Существующая таблица прогнозов
+        with tgb.part(render="{dataset_available}"):
+            with tgb.part(class_name="soc-panel"):
+                tgb.text(
+                    "### Прогнозы выбранного набора",
+                    mode="md",
+                )
+
+                tgb.table(
+                    "{predictions_df}",
+                    editable=False,
+                    filter=True,
+                    page_size=100,
+                    page_size_options=[20, 100, 250, 500],
+                    width="100%",
+                    height="280px",
+                    format_fn__Наименование=format_incident_name,
+                    date_format="dd.MM.yyyy HH:mm",
+                    on_action=on_row_selected,
+                    row_class_name=prediction_row_class,
+                    class_name="soc-ml-predictions",
+                )
+
         with tgb.part(render="{not dataset_available}"):
             tgb.text("{dataset_message}")
+
+
 
     with tgb.dialog(
         "{card_open}",

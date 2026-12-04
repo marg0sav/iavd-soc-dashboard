@@ -697,3 +697,66 @@ def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
         yaxis={"automargin": True})
 
     return figure
+
+
+def build_threshold_figure(
+    df: pd.DataFrame,
+    current_threshold: float,
+) -> go.Figure:
+    """График зависимости качества модели от порога классификации."""
+    fig = go.Figure()
+
+    for column, label, color in (
+        ("Precision", "Precision", "#3684b9"),
+        ("Recall", "Recall", "#26978c"),
+        ("F1", "F1-score", "#8794aa"),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=df["Threshold"],
+                y=df[column],
+                mode="lines+markers",
+                name=label,
+                line=dict(color=color, width=2),
+                marker=dict(size=6),
+                hovertemplate=(
+                    "Порог: %{x:.1f}<br>"
+                    "Значение: %{y:.1%}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    fig.add_vline(
+        x=current_threshold,
+        line_dash="dash",
+        line_color="#64748b",
+        annotation_text=f"Порог: {current_threshold:g}",
+        annotation_position="top left",
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        margin=dict(l=45, r=15, t=25, b=65),
+        hovermode="x unified",
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.25,
+            xanchor="center",
+            x=0.5,
+        ),
+        xaxis=dict(
+            title="Порог классификации",
+            tickmode="array",
+            tickvals=df["Threshold"].tolist(),
+            range=[0, 1],
+        ),
+        yaxis=dict(
+            title="Значение метрики",
+            range=[0, 1],
+            tickformat=".0%",
+        ),
+    )
+
+    return fig
