@@ -95,6 +95,36 @@ def get_pure_test_predictions() -> pd.DataFrame | None:
         model.threshold,
     )
 
+@cache
+def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    model = get_ml_model()
+    if model is None: return None
+
+    if dataset == "test":
+        service = get_pure_test_data_service()
+        if service is None:
+            return None
+        incidents = service.repository.get_all()
+    else:
+        incidents = get_group_incidents(int(dataset))
+
+    if incidents is None or incidents.empty:
+        return None
+
+    predictions = build_prediction_table(
+        incidents,
+        model.predict_positive_probabilities(incidents),
+        model.threshold,
+    )
+
+    if dataset != "test":
+        predictions = (predictions.set_index(Col.ID).loc[incidents[Col.ID]
+                                                         .tolist()].reset_index())
+
+    shap_values = model.get_group_shap_values(incidents)
+
+    return predictions, shap_values
+
 
 def get_incident_shap_values(entity_id: str) -> pd.DataFrame | None:
     ml_model = get_ml_model()
