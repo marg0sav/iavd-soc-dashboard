@@ -131,3 +131,21 @@ def get_group_incident_service() -> IncidentService | None:
         return None
 
     return IncidentService(IncidentRepository(PATH_TO_GROUP_INCIDENTS))
+
+def get_group_incidents(team: int) -> pd.DataFrame | None:
+    groups = get_card_groups()
+    service = get_group_incident_service()
+
+    if groups is None or service is None:
+        return None
+
+    selected_ids = groups.loc[groups["team"] == team, Col.ID]
+    if selected_ids.empty:
+        return None
+
+    incidents = service.repository.get_all()
+    missing_ids = selected_ids[~selected_ids.isin(incidents[Col.ID])]
+    if not missing_ids.empty:
+        raise ValueError(f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}")
+
+    return (incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index())
