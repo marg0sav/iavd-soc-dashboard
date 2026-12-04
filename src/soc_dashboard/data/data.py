@@ -25,6 +25,10 @@ PATH_TO_PURE_TEST_DATA = (
     Path(__file__).resolve().parents[3] / "data" / "pure_test.parquet"
 )
 
+PATH_TO_GROUP_INCIDENTS = (
+    Path(__file__).resolve().parents[3] / "data" / "iavd_ml_dataset.parquet"
+)
+
 PATH_TO_CARD_GROUPS = (
     Path(__file__).resolve().parents[3] / "data" / "cards_practice.xlsx"
 )
@@ -120,3 +124,10 @@ def get_card_groups() -> pd.DataFrame | None:
     groups[Col.ID] = groups[Col.ID].str.strip()
 
     return groups.sort_values(["team", "rank_in_team"])
+
+@cache
+def get_group_incident_service() -> IncidentService | None:
+    if not PATH_TO_GROUP_INCIDENTS.is_file():
+        return None
+
+    return IncidentService(IncidentRepository(PATH_TO_GROUP_INCIDENTS))
