@@ -3,7 +3,11 @@ from datetime import datetime
 import pandas as pd
 import taipy.gui.builder as tgb
 
-from soc_dashboard.analytics import (build_confusion_matrix_figure, build_shap_figure, build_group_shap_figure)
+from soc_dashboard.analytics import (
+    build_confusion_matrix_figure,
+    build_group_shap_figure,
+    build_shap_figure,
+)
 from soc_dashboard.data.data import (
     get_card_groups,
     get_dataset_results,
@@ -15,6 +19,7 @@ from soc_dashboard.data.data import (
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.inference.evaluation import PredictionCol, PredictionResult
 from soc_dashboard.service import empty_card
+
 # Метаданные статичны и читаются один раз при запуске,
 # поэтому страница строится из готовых значений, без переменных состояния
 ml_model_metadata = get_ml_model_metadata()
@@ -35,8 +40,7 @@ dataset_options = [("test", "Тестовый набор")]
 
 if card_groups is not None:
     dataset_options.extend(
-        (str(team), f"Набор {team}")
-        for team in sorted(card_groups["team"].unique())
+        (str(team), f"Набор {team}") for team in sorted(card_groups["team"].unique())
     )
 
 empty_predictions_df = pd.DataFrame(
@@ -55,14 +59,10 @@ empty_predictions_df = pd.DataFrame(
 dataset_results = get_dataset_results(selected_dataset)
 
 predictions_df = (
-    dataset_results[0]
-    if dataset_results is not None
-    else empty_predictions_df.copy()
+    dataset_results[0] if dataset_results is not None else empty_predictions_df.copy()
 )
 dataset_shap_figure = (
-    build_group_shap_figure(dataset_results[1])
-    if dataset_results is not None
-    else None
+    build_group_shap_figure(dataset_results[1]) if dataset_results is not None else None
 )
 dataset_available = dataset_results is not None
 dataset_message = "Нет модели или данных для выбранного набора."
@@ -84,6 +84,7 @@ card_open = False
 selected_title = "Выберите инцидент"
 shap_figure = None
 shap_available = False
+
 
 def format_incident_name(state, value, index, row, column_name):
     if pd.isna(value):
@@ -211,44 +212,46 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
                     class_name="soc-panel-note",
                 )
 
-        with tgb.part(render="{dataset_available}"):
-            with tgb.part(class_name="soc-ml-results"):
-                with tgb.part(class_name="soc-panel"):
-                    with tgb.part(class_name="soc-toolbar"):
-                        tgb.text(
-                            "## Прогнозы выбранного набора:",
-                            mode="md",
-                        )
-
-                    tgb.table(
-                        "{predictions_df}",
-                        editable=False,
-                        filter=True,
-                        page_size=100,
-                        page_size_options=[20, 100, 250, 500],
-                        width="100%",
-                        height="280px",
-                        format_fn__Наименование=format_incident_name,
-                        date_format="dd.MM.yyyy HH:mm",
-                        on_action=on_row_selected,
-                        row_class_name=prediction_row_class,
-                        class_name="soc-ml-predictions",
-                    )
-
-                with tgb.part(class_name="soc-panel"):
-                    with tgb.part(class_name="soc-toolbar"):
-                        tgb.text("## Влияние признаков:", mode="md")
-
-                    tgb.chart(
-                        figure="{dataset_shap_figure}",
-                        width="100%",
-                        height="280px",
-                        plot_config="{confusion_chart_config}",
-                    )
+        with (
+            tgb.part(render="{dataset_available}"),
+            tgb.part(class_name="soc-ml-results"),
+        ):
+            with tgb.part(class_name="soc-panel"):
+                with tgb.part(class_name="soc-toolbar"):
                     tgb.text(
-                        "Средний модуль SHAP по выбранному набору.",
-                        class_name="soc-panel-note",
+                        "## Прогнозы выбранного набора:",
+                        mode="md",
                     )
+
+                tgb.table(
+                    "{predictions_df}",
+                    editable=False,
+                    filter=True,
+                    page_size=100,
+                    page_size_options=[20, 100, 250, 500],
+                    width="100%",
+                    height="280px",
+                    format_fn__Наименование=format_incident_name,
+                    date_format="dd.MM.yyyy HH:mm",
+                    on_action=on_row_selected,
+                    row_class_name=prediction_row_class,
+                    class_name="soc-ml-predictions",
+                )
+
+            with tgb.part(class_name="soc-panel"):
+                with tgb.part(class_name="soc-toolbar"):
+                    tgb.text("## Влияние признаков:", mode="md")
+
+                tgb.chart(
+                    figure="{dataset_shap_figure}",
+                    width="100%",
+                    height="280px",
+                    plot_config="{confusion_chart_config}",
+                )
+                tgb.text(
+                    "Средний модуль SHAP по выбранному набору.",
+                    class_name="soc-panel-note",
+                )
 
         with tgb.part(render="{not dataset_available}"):
             tgb.text("{dataset_message}")
