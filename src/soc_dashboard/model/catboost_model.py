@@ -24,12 +24,29 @@ _INPUT_ALIASES = _FEATURE_LABELS | {
 }
 
 
-class SocCatBoostModel:
-    def __init__(self, artifact_dir: Path):
+def get_model_metadata_path(model_path: Path) -> Path:
+    directory_metadata = model_path.with_name("metadata.json")
+    if model_path.name == "model.joblib":
+        return directory_metadata
 
-        directory = artifact_dir
-        metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
-        self._model = joblib.load(directory / "model.joblib")
+    model_metadata = model_path.with_suffix(".json")
+    if model_metadata.is_file():
+        return model_metadata
+
+    # Общие метаданные подходят переименованной модели, если она одна в каталоге.
+    if directory_metadata.is_file() and not any(
+        sibling != model_path and sibling.is_file()
+        for sibling in model_path.parent.glob("*.joblib")
+    ):
+        return directory_metadata
+
+    return model_metadata
+
+
+class SocCatBoostModel:
+    def __init__(self, artifact_dir: Path, *, model_name: str = "model.joblib"):
+        model_path = artifact_dir / model_name
+        self._model = joblib.load(model_path)
         self._feature_names = list(self._model.feature_names_)
 
         self._categorical_features = [
@@ -41,7 +58,13 @@ class SocCatBoostModel:
 
         classes = list(self._model.classes_)
         self._positive_index = classes.index(1)
-        self._threshold = float(metadata["threshold"])
+
+        metadata_path = get_model_metadata_path(model_path)
+        if metadata_path.is_file():
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            self._threshold = float(metadata["threshold"])
+        else:
+            self._threshold = self._model.get_probability_threshold()
 
     @property
     def feature_names(self) -> list[str]:
