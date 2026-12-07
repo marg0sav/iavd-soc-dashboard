@@ -3,54 +3,114 @@ from datetime import datetime
 import pandas as pd
 import taipy.gui.builder as tgb
 
-from soc_dashboard.analytics import (build_confusion_matrix_figure,
-                                    build_shap_figure,
-                                    build_group_shap_figure, 
-                                    build_threshold_figure,
-                                    build_classification_sankey_figure,
-                                    build_problematic_rules_figure,
-                                    build_shap_beeswarm_figure,)
+from soc_dashboard.analytics import (
+    build_confusion_matrix_figure,
+    build_shap_figure,
+    build_group_shap_figure,
+    build_threshold_figure,
+    build_classification_sankey_figure,
+    build_problematic_rules_figure,
+    build_shap_beeswarm_figure,
+)
 from soc_dashboard.data.data import (
     get_card_groups,
     get_dataset_results,
     get_group_incident_service,
     get_incident_shap_values,
     get_ml_model_metadata,
+    get_ml_model_paths,
     get_pure_test_data_service,
     get_threshold_metrics,
 )
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.inference.evaluation import PredictionCol, PredictionResult
 from soc_dashboard.service import empty_card
-# Метаданные статичны и читаются один раз при запуске,
-# поэтому страница строится из готовых значений, без переменных состояния
-ml_model_metadata = get_ml_model_metadata()
 
-# Если метаданные не получилось считать, то не строим Confusion matrix
-confusion_figure = (
-    None
-    if ml_model_metadata is None
-    else build_confusion_matrix_figure(ml_model_metadata.confusion_matrix)
+# Берем либо model.joblib либо следующую которую смогли найти.
+DEFAULT_MODEL = "verdict/model.joblib"
+model_options = list(get_ml_model_paths())
+default_model = (
+    DEFAULT_MODEL if DEFAULT_MODEL in model_options else next(iter(model_options), "")
 )
-classification_sankey_figure = (
-    None
-    if ml_model_metadata is None
-    else build_classification_sankey_figure(
-        ml_model_metadata.confusion_matrix
-    )
-)
-threshold_metrics = get_threshold_metrics()
+selected_model = default_model
 
-threshold_figure = (
-    build_threshold_figure(
-        threshold_metrics,
-        ml_model_metadata.threshold,
+METRIC_LABELS = ("Accuracy", "Precision", "Recall", "F1")
+
+
+def get_model_summary(model_id):
+    metadata = get_ml_model_metadata(model_id)
+
+    if metadata is None:
+        return (
+            dict.fromkeys(METRIC_LABELS, ""),
+            {},
+            None,
+            "",
+            None,
+            None,
+        )
+
+    metrics = {
+        label: f"{getattr(metadata.metrics, label.lower()):.2%}"
+        for label in METRIC_LABELS
+    }
+
+    trained_at = datetime.fromisoformat(metadata.trained_at)
+    rows = f"{metadata.data.rows:,}".replace(",", " ")
+
+    details = {
+        "task": metadata.task,
+        "algorithm": metadata.algorithm,
+        "trained_at": f"{trained_at:%d.%m.%Y %H:%M} UTC",
+        "rows": rows,
+        "threshold": f"{metadata.threshold:.4g}",
+        "dataset": metadata.data.file,
+    }
+
+    confusion_note = (
+        f"Тестовая выборка модели, порог={metadata.threshold:.4g}"
     )
-    if ml_model_metadata is not None
-    and threshold_metrics is not None
-    and not threshold_metrics.empty
-    else None
-)
+
+    confusion = build_confusion_matrix_figure(
+        metadata.confusion_matrix
+    )
+
+    sankey = build_classification_sankey_figure(
+        metadata.confusion_matrix
+    )
+
+    threshold = None
+
+    if model_id == DEFAULT_MODEL:
+        threshold_metrics = get_threshold_metrics()
+
+        if (
+            threshold_metrics is not None
+            and not threshold_metrics.empty
+        ):
+            threshold = build_threshold_figure(
+                threshold_metrics,
+                metadata.threshold,
+            )
+
+    return (
+        metrics,
+        details,
+        confusion,
+        confusion_note,
+        sankey,
+        threshold,
+    )
+
+
+(
+    model_metrics,
+    model_details,
+    confusion_figure,
+    confusion_note,
+    classification_sankey_figure,
+    threshold_figure,
+) = get_model_summary(selected_model)
 # Выключаем plotly инстурменты.
 confusion_chart_config = {"displayModeBar": False, "responsive": True}
 
@@ -61,8 +121,7 @@ dataset_options = [("test", "Тестовый набор")]
 
 if card_groups is not None:
     dataset_options.extend(
-        (str(team), f"Набор {team}")
-        for team in sorted(card_groups["team"].unique())
+        (str(team), f"Набор {team}") for team in sorted(card_groups["team"].unique())
     )
 
 empty_predictions_df = pd.DataFrame(
@@ -78,28 +137,53 @@ empty_predictions_df = pd.DataFrame(
     }
 )
 
-dataset_results = get_dataset_results(selected_dataset)
 
-predictions_df = (
-    dataset_results[0]
-    if dataset_results is not None
-    else empty_predictions_df.copy()
-)
-problematic_rules_figure = build_problematic_rules_figure(
-    predictions_df
-)
-dataset_shap_figure = (
-    build_group_shap_figure(dataset_results[1])
-    if dataset_results is not None
-    else None
-)
-shap_beeswarm_figure = (
-    build_shap_beeswarm_figure(dataset_results[2])
-    if dataset_results is not None
-    else None
-)
-dataset_available = dataset_results is not None
-dataset_message = "Нет модели или данных для выбранного набора."
+def get_dataset_view(dataset, model_id):
+    message = (
+        "Нет модели или данных для выбранного набора."
+        if model_id
+        else "В ml_models нет файлов моделей."
+    )
+
+    try:
+        results = get_dataset_results(dataset, model_id)
+
+        if results is not None:
+            predictions, shap_values, shap_matrix = results
+
+            return (
+                predictions,
+                build_group_shap_figure(shap_values),
+                build_problematic_rules_figure(predictions),
+                build_shap_beeswarm_figure(shap_matrix),
+                True,
+                "",
+            )
+
+    except ValueError as error:
+        message = str(error)
+
+    except Exception:  # noqa: BLE001
+        message = "Не удалось получить прогнозы модели."
+
+    return (
+        empty_predictions_df.copy(),
+        None,
+        None,
+        None,
+        False,
+        message,
+    )
+
+
+(
+    predictions_df,
+    dataset_shap_figure,
+    problematic_rules_figure,
+    shap_beeswarm_figure,
+    dataset_available,
+    dataset_message,
+) = get_dataset_view(selected_dataset, selected_model)
 
 # Подсветка строк, где модель ошиблась
 PREDICTION_ROW_CLASSES = {
@@ -119,6 +203,7 @@ selected_title = "Выберите инцидент"
 shap_figure = None
 shap_available = False
 
+
 def format_incident_name(state, value, index, row, column_name):
     if pd.isna(value):
         return ""
@@ -127,37 +212,37 @@ def format_incident_name(state, value, index, row, column_name):
     return text if len(text) <= 40 else text[:39] + "…"
 
 
-def on_dataset_changed(state, var_name, value):
-    state.selected_dataset = value or "test"
+def on_selection_changed(state, var_name, value):
+    if var_name == "selected_model":
+        state.selected_model = value or default_model
+
+        (
+            state.model_metrics,
+            state.model_details,
+            state.confusion_figure,
+            state.confusion_note,
+            state.classification_sankey_figure,
+            state.threshold_figure,
+        ) = get_model_summary(state.selected_model)
+
+    else:
+        state.selected_dataset = value or "test"
+
     state.card_open = False
+    state.shap_available = False
+    state.shap_figure = None
 
-    state.predictions_df = empty_predictions_df.copy()
-    state.dataset_shap_figure = None
-    state.shap_beeswarm_figure = None
-    state.problematic_rules_figure = (
-    build_problematic_rules_figure(empty_predictions_df)
+    (
+        state.predictions_df,
+        state.dataset_shap_figure,
+        state.problematic_rules_figure,
+        state.shap_beeswarm_figure,
+        state.dataset_available,
+        state.dataset_message,
+    ) = get_dataset_view(
+        state.selected_dataset,
+        state.selected_model,
     )
-    state.dataset_available = False
-    state.dataset_message = "Нет модели или данных для выбранного набора."
-
-    try:
-        results = get_dataset_results(state.selected_dataset)
-    except ValueError as error:
-        state.dataset_message = str(error)
-        return
-
-    if results is None:
-        return
-
-    state.predictions_df = results[0]
-    state.problematic_rules_figure = (
-    build_problematic_rules_figure(state.predictions_df)
-    )
-    state.dataset_shap_figure = build_group_shap_figure(results[1])
-    state.shap_beeswarm_figure = build_shap_beeswarm_figure(
-    results[2]
-)
-    state.dataset_available = True
 
 
 def load_incident(state, entity_id):
@@ -174,7 +259,9 @@ def load_incident(state, entity_id):
     state.card_df = incident_service.get_card(entity_id)
     state.selected_title = f"Инцидент {entity_id}"
 
-    shap_df = get_incident_shap_values(entity_id, dataset=state.selected_dataset)
+    shap_df = get_incident_shap_values(
+        entity_id, dataset=state.selected_dataset, model_id=state.selected_model
+    )
     state.shap_available = shap_df is not None
     state.shap_figure = build_shap_figure(shap_df) if state.shap_available else None
     state.card_open = True
@@ -215,91 +302,87 @@ with tgb.Page() as ml_page, tgb.part(
         tgb.text("## Анализ качества модели", mode="md")
 
         tgb.selector(
+            "{selected_model}",
+            lov=model_options,
+            label="Модель",
+            dropdown=True,
+            value_by_id=True,
+            active=bool(model_options),
+            width="240px",
+            on_change=on_selection_changed,
+        )
+
+        tgb.selector(
             "{selected_dataset}",
             lov=dataset_options,
             label="Набор карточек",
             dropdown=True,
             value_by_id=True,
             width="240px",
-            on_change=on_dataset_changed,
+            on_change=on_selection_changed,
         )
 
-    if ml_model_metadata is None:
+    with tgb.part(render="{not bool(model_details)}"):
         tgb.text(
             "Модель не обучена/отсутствуют метаданные модели."
         )
-    else:
+
+    with tgb.part():
         # KPI тестового набора
         with tgb.part(
             class_name="soc-metrics",
-            render="{selected_dataset == 'test'}",
+            render="{bool(model_details) and selected_dataset == 'test'}",
         ):
-            for label, value, note, css_class in (
+            for label, title, note in (
                 (
                     "Accuracy",
-                    f"{ml_model_metadata.metrics.accuracy:.2%}",
+                    "Accuracy",
                     "Доля верных прогнозов",
-                    "",
                 ),
                 (
                     "Precision",
-                    f"{ml_model_metadata.metrics.precision:.2%}",
+                    "Precision",
                     "Точность положительных прогнозов",
-                    "",
                 ),
                 (
                     "Recall",
-                    f"{ml_model_metadata.metrics.recall:.2%}",
+                    "Recall",
                     "Доля обнаруженных инцидентов",
-                    "",
                 ),
                 (
+                    "F1",
                     "F1-score",
-                    f"{ml_model_metadata.metrics.f1:.2%}",
                     "Баланс Precision и Recall",
-                    "",
                 ),
             ):
-                with tgb.part(
-                    class_name=f"soc-metric {css_class}".strip()
-                ):
-                    tgb.text(label, class_name="metric-label")
-                    tgb.text(value, class_name="metric-value")
-                    tgb.text(note, class_name="metric-note")
+                with tgb.part(class_name="soc-metric"):
+                    tgb.text(
+                        title,
+                        class_name="metric-label",
+                    )
+                    tgb.text(
+                        f"{{model_metrics[{label!r}]}}",
+                        class_name="metric-value",
+                    )
+                    tgb.text(
+                        note,
+                        class_name="metric-note",
+                    )
 
         # Метаданные модели
-        with tgb.part(class_name="soc-panel"):
+        with tgb.part(
+            class_name="soc-panel",
+            render="{bool(model_details)}",
+        ):
             tgb.text("### Метаданные модели", mode="md")
 
-            trained_at = datetime.fromisoformat(
-                ml_model_metadata.trained_at
-            )
-            rows = f"{ml_model_metadata.data.rows:,}".replace(
-                ",", " "
-            )
-
             with tgb.part(class_name="soc-ml-meta-grid"):
-                for label, value in (
-                    (
-                        "Название задачи",
-                        ml_model_metadata.task,
-                    ),
-                    (
-                        "Алгоритм модели",
-                        ml_model_metadata.algorithm,
-                    ),
-                    (
-                        "Дата обучения",
-                        f"{trained_at:%d.%m.%Y %H:%M} UTC",
-                    ),
-                    (
-                        "Размер выборки",
-                        rows,
-                    ),
-                    (
-                        "Порог классификации",
-                        str(ml_model_metadata.threshold),
-                    ),
+                for label, key in (
+                    ("Название задачи", "task"),
+                    ("Алгоритм модели", "algorithm"),
+                    ("Дата обучения", "trained_at"),
+                    ("Размер выборки", "rows"),
+                    ("Порог классификации", "threshold"),
                 ):
                     with tgb.part(
                         class_name="soc-ml-meta-item"
@@ -309,13 +392,13 @@ with tgb.Page() as ml_page, tgb.part(
                             class_name="soc-ml-meta-label",
                         )
                         tgb.text(
-                            value,
+                            f"{{model_details.get({key!r}, '')}}",
                             class_name="soc-ml-meta-value",
                         )
 
             with tgb.part(class_name="soc-ml-meta-footer"):
                 tgb.text(
-                    f"Датасет: {ml_model_metadata.data.file}",
+                    "{'Датасет: ' + model_details.get('dataset', '')}",
                     class_name="soc-panel-note",
                 )
 
@@ -329,7 +412,7 @@ with tgb.Page() as ml_page, tgb.part(
             # Матрица ошибок
             with tgb.part(
                 class_name="soc-panel",
-                render="{selected_dataset == 'test'}",
+                 render="{bool(model_details) and selected_dataset == 'test'}",
             ):
                 tgb.text("### Матрица ошибок", mode="md")
 
@@ -341,14 +424,13 @@ with tgb.Page() as ml_page, tgb.part(
                 )
 
                 tgb.text(
-                    f"Тестовая выборка, порог="
-                    f"{ml_model_metadata.threshold}",
+                    "{confusion_note}",
                     class_name="soc-panel-note",
                 )
 
             with tgb.part(
                 class_name="soc-panel",
-                render="{selected_dataset != 'test'}",
+                render="{not model_details or selected_dataset != 'test'}",
             ):
                 tgb.text("### Матрица ошибок", mode="md")
 
@@ -356,7 +438,7 @@ with tgb.Page() as ml_page, tgb.part(
                     class_name="soc-ml-placeholder"
                 ):
                     tgb.text(
-                        "Доступна для тестового набора",
+                        "Доступна для тестового набора при наличии метаданных",
                         class_name="soc-ml-placeholder-note",
                     )
 
@@ -369,7 +451,7 @@ with tgb.Page() as ml_page, tgb.part(
                 )
 
                 with tgb.part(
-                    render="{selected_dataset == 'test'}",
+                    render="{bool(model_details) and selected_dataset == 'test'}",
                 ):
                     tgb.chart(
                         figure="{classification_sankey_figure}",
@@ -379,19 +461,18 @@ with tgb.Page() as ml_page, tgb.part(
                     )
 
                     tgb.text(
-                        f"Тестовая выборка, порог="
-                        f"{ml_model_metadata.threshold}",
+                        "{confusion_note}",
                         class_name="soc-panel-note",
                     )
 
                 with tgb.part(
-                    render="{selected_dataset != 'test'}",
+                    render="{not model_details or selected_dataset != 'test'}",
                 ):
                     with tgb.part(
                         class_name="soc-ml-placeholder",
                     ):
                         tgb.text(
-                            "Доступно для тестового набора",
+                            "Доступно для тестового набора при наличии метаданных",
                             class_name="soc-ml-placeholder-note",
                         )
 
@@ -400,7 +481,9 @@ with tgb.Page() as ml_page, tgb.part(
             with tgb.part(class_name="soc-panel"):
                 tgb.text("### Качество и порог", mode="md")
 
-                if threshold_figure is not None:
+                with tgb.part(
+                    render="{threshold_figure is not None}"
+                ):
                     tgb.chart(
                         figure="{threshold_figure}",
                         width="100%",
@@ -412,7 +495,9 @@ with tgb.Page() as ml_page, tgb.part(
                         "Метрики на валидационной выборке",
                         class_name="soc-panel-note",
                     )
-                else:
+                with tgb.part(
+                    render="{threshold_figure is None}"
+                ):
                     with tgb.part(class_name="soc-ml-placeholder"):
                         tgb.text(
                             "Нет данных для построения графика",

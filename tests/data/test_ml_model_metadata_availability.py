@@ -38,7 +38,15 @@ def test_returns_none_without_file(metadata_path):
     assert data.get_ml_model_metadata() is None
 
 
-def test_reads_metadata_file(metadata_path):
+@pytest.mark.parametrize("model_count", [0, 1, 2])
+def test_reads_metadata_file(metadata_path, monkeypatch, model_count):
     metadata_path.write_text(json.dumps(METADATA, ensure_ascii=False), encoding="utf-8")
+    model_paths = {}
+    for index in range(1, model_count + 1):
+        path = metadata_path.with_name(f"model{index}.joblib")
+        path.touch()
+        model_paths[path.name] = path
+    monkeypatch.setattr(data, "get_ml_model_paths", lambda: model_paths)
 
-    assert data.get_ml_model_metadata() == MLModelMetadata.from_dict(METADATA)
+    expected = None if model_count == 2 else MLModelMetadata.from_dict(METADATA)
+    assert data.get_ml_model_metadata(next(iter(model_paths), None)) == expected

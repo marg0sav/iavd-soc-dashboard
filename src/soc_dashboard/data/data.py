@@ -7,7 +7,7 @@ import pandas as pd
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.domain.ml_model_metadata import MLModelMetadata
 from soc_dashboard.inference.evaluation import build_prediction_table
-from soc_dashboard.model.catboost_model import SocCatBoostModel
+from soc_dashboard.model.catboost_model import SocCatBoostModel, get_model_metadata_path
 from soc_dashboard.repository import IncidentRepository
 from soc_dashboard.service import IncidentService
 
@@ -15,7 +15,9 @@ PATH_TO_DATA = (
     Path(__file__).resolve().parents[3] / "data" / "new_incidents_soc_1000.parquet"
 )
 
-PATH_TO_MODEL_DIRECTORY = Path(__file__).resolve().parents[3] / "ml_models" / "verdict"
+PATH_TO_MODELS = Path(__file__).resolve().parents[3] / "ml_models"
+
+PATH_TO_MODEL_DIRECTORY = PATH_TO_MODELS / "verdict"
 
 PATH_TO_ML_MODEL_METADATA = PATH_TO_MODEL_DIRECTORY / "metadata.json"
 
@@ -35,6 +37,7 @@ PATH_TO_CARD_GROUPS = (
     Path(__file__).resolve().parents[3] / "data" / "cards_practice.xlsx"
 )
 
+
 @cache
 def get_incident_service() -> IncidentService:
     """Сервис инцидентов, общий для всех сессий: данные читаются один раз."""
@@ -42,13 +45,27 @@ def get_incident_service() -> IncidentService:
 
 
 @cache
-def get_ml_model_metadata() -> MLModelMetadata | None:
-    """Метаданные ML-модели из metadata.json, None - если модель не обучена."""
-    if not PATH_TO_ML_MODEL_METADATA.is_file():
-        return None
+def get_ml_model_paths() -> dict[str, Path]:
+    """Артефакты моделей, доступные при запуске приложения."""
+    root = PATH_TO_MODELS.resolve()
+    return {
+        path.relative_to(root).as_posix(): path
+        for path in sorted(root.rglob("*.joblib"))
+        if path.is_file() and path.resolve().is_relative_to(root)
+    }
+
+
+@cache
+def get_ml_model_metadata(model_id: str | None = None) -> MLModelMetadata | None:
+    metadata_path = PATH_TO_ML_MODEL_METADATA
+    if model_id is not None:
+        model_path = get_ml_model_paths().get(model_id)
+        if model_path is None:
+            return None
+        metadata_path = get_model_metadata_path(model_path)
 
     try:
-        with open(PATH_TO_ML_MODEL_METADATA, encoding="utf-8") as json_file:
+        with metadata_path.open(encoding="utf-8") as json_file:
             return MLModelMetadata.from_dict(json.load(json_file))
     except Exception:  # noqa: BLE001
         # NOTE: Сейчас считаем что нам норм с noqa BLE001.
@@ -75,22 +92,26 @@ def get_pure_test_data_service() -> IncidentService | None:
 
 
 @cache
-def get_ml_model() -> SocCatBoostModel | None:
-    if not PATH_TO_ML_MODEL_JOBLIB.is_file():
+def get_ml_model(model_id: str | None = None) -> SocCatBoostModel | None:
+    model_path = (
+        PATH_TO_ML_MODEL_JOBLIB
+        if model_id is None
+        else get_ml_model_paths().get(model_id)
+    )
+    if model_path is None or not model_path.is_file():
         return None
 
-    if not PATH_TO_ML_MODEL_METADATA.is_file():
-        return None
-
-    return SocCatBoostModel(PATH_TO_MODEL_DIRECTORY)
+    return SocCatBoostModel(model_path.parent, model_name=model_path.name)
 
 
 @cache
 def get_dataset_results(
     dataset: str = "test",
+    model_id: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
-    model = get_ml_model()
-    if model is None: return None
+    model = get_ml_model(model_id)
+    if model is None:
+        return None
 
     if dataset == "test":
         service = get_pure_test_data_service()
@@ -110,8 +131,9 @@ def get_dataset_results(
     )
 
     if dataset != "test":
-        predictions = (predictions.set_index(Col.ID).loc[incidents[Col.ID]
-                                                         .tolist()].reset_index())
+        predictions = (
+            predictions.set_index(Col.ID).loc[incidents[Col.ID].tolist()].reset_index()
+        )
 
     shap_matrix = model.get_shap_matrix(incidents)
     shap_matrix.index = incidents[Col.ID].astype(str).to_numpy()
@@ -127,8 +149,10 @@ def get_dataset_results(
     return predictions, shap_values, shap_matrix
 
 
-def get_incident_shap_values(entity_id: str, dataset: str = "test") -> pd.DataFrame | None:
-    ml_model = get_ml_model()
+def get_incident_shap_values(
+    entity_id: str, dataset: str = "test", model_id: str | None = None
+) -> pd.DataFrame | None:
+    ml_model = get_ml_model(model_id)
     service = (
         get_pure_test_data_service()
         if dataset == "test"
@@ -146,12 +170,15 @@ def get_incident_shap_values(entity_id: str, dataset: str = "test") -> pd.DataFr
 
     return ml_model.get_shap_values(features)
 
+
 @cache
 def get_card_groups() -> pd.DataFrame | None:
     if not PATH_TO_CARD_GROUPS.is_file():
         return None
 
-    groups = pd.read_excel(PATH_TO_CARD_GROUPS, sheet_name="cards_practice",
+    groups = pd.read_excel(
+        PATH_TO_CARD_GROUPS,
+        sheet_name="cards_practice",
         dtype={Col.ID: "string"},
     )
 
@@ -160,12 +187,14 @@ def get_card_groups() -> pd.DataFrame | None:
 
     return groups.sort_values(["team", "rank_in_team"])
 
+
 @cache
 def get_group_incident_service() -> IncidentService | None:
     if not PATH_TO_GROUP_INCIDENTS.is_file():
         return None
 
     return IncidentService(IncidentRepository(PATH_TO_GROUP_INCIDENTS))
+
 
 def get_group_incidents(team: int) -> pd.DataFrame | None:
     groups = get_card_groups()
@@ -181,6 +210,8 @@ def get_group_incidents(team: int) -> pd.DataFrame | None:
     incidents = service.repository.get_all()
     missing_ids = selected_ids[~selected_ids.isin(incidents[Col.ID])]
     if not missing_ids.empty:
-        raise ValueError(f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}")
+        raise ValueError(
+            f"Не найдены карточки из набора {team}: {', '.join(missing_ids)}"
+        )
 
-    return (incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index())
+    return incidents.set_index(Col.ID).loc[selected_ids.tolist()].reset_index()

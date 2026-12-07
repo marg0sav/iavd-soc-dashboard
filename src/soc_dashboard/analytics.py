@@ -685,23 +685,28 @@ def build_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
     )
     return figure
 
+
 def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
 
-    top = (shap_df.nlargest(10, "shap_values").sort_values("shap_values"))
+    top = shap_df.nlargest(10, "shap_values").sort_values("shap_values")
     figure = go.Figure(
         go.Bar(
             x=top["shap_values"],
             y=top["features"],
             orientation="h",
-            marker_color="#d65b5b"))
+            marker_color="#d65b5b",
+        )
+    )
 
     figure.update_layout(
         xaxis_title="Средний SHAP по набору",
         height=280,
         margin={"l": 20, "r": 20, "t": 20, "b": 40},
-        yaxis={"automargin": True})
+        yaxis={"automargin": True},
+    )
 
     return figure
+<<<<<<< HEAD
 
 
 def build_threshold_figure(
@@ -1200,3 +1205,5 @@ def build_shap_beeswarm_figure(
     )
 
     return fig
+=======
+>>>>>>> origin/main

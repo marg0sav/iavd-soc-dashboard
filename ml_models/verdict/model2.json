@@ -1,0 +1,34 @@
+{
+  "task": "Решён или False Positive",
+  "algorithm": "CatBoostClassifier",
+  "trained_at": "2026-12-06T14:17:01+00:00",
+  "data": {
+    "file": "iavd_ml_dataset.parquet",
+    "rows": 196969
+  },
+  "features": [
+    "categoryMain",
+    "categoryLow",
+    "categoryHigh",
+    "Команда",
+    "Имя файла-IRP",
+    "Файловый ресурс",
+    "object.name",
+    "object",
+    "processName",
+    "commandName"
+  ],
+  "threshold": 0.3,
+  "metrics": {
+    "accuracy": 0.6899,
+    "precision": 0.3165,
+    "recall": 0.8675,
+    "f1": 0.4637
+  },
+  "confusion_matrix": {
+    "tn": 16421,
+    "fp": 8558,
+    "fn": 605,
+    "tp": 3962
+  }
+}
