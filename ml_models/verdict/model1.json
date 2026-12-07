@@ -1,0 +1,37 @@
+{
+  "task": "Решён или False Positive",
+  "algorithm": "CatBoostClassifier",
+  "trained_at": "2026-11-14T13:35:44+00:00",
+  "data": {
+    "file": "iavd_ml_dataset.parquet",
+    "rows": 196969
+  },
+  "features": [
+    "Количество инцидентов",
+    "SLA по устранению Атаки",
+    "SLA по взятию в работу Атаки",
+    "задержка перед автоназначением",
+    "hour",
+    "day_of_week",
+    "month",
+    "event_duration_hours",
+    "siem_soar_delay_hours",
+    "Критичность",
+    "Источник инцидента",
+    "Наименование",
+    "Пиктограмма IRP"
+  ],
+  "threshold": 0.7,
+  "metrics": {
+    "accuracy": 0.8801,
+    "precision": 0.6009,
+    "recall": 0.6677,
+    "f1": 0.6325
+  },
+  "confusion_matrix": {
+    "tn": 18363,
+    "fp": 1620,
+    "fn": 1214,
+    "tp": 2439
+  }
+}
