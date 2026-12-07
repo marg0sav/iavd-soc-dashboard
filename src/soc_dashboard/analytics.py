@@ -1,6 +1,7 @@
 from datetime import date
 from html import escape
 from textwrap import shorten, wrap
+import numpy as np
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -14,6 +15,10 @@ from soc_dashboard.domain.severity import (
     UNSPECIFIED,
     Severity,
     parse_severity,
+)
+from soc_dashboard.inference.evaluation import (
+    PredictionCol,
+    PredictionResult,
 )
 
 
@@ -861,6 +866,336 @@ def build_classification_sankey_figure(
     fig.update_layout(
         template="plotly_white",
         margin=dict(l=10, r=10, t=35, b=15),
+        font=dict(size=12),
+    )
+
+    return fig
+
+
+def build_problematic_rules(
+    predictions: pd.DataFrame,
+    top_n: int = 10,
+) -> pd.DataFrame:
+    """Топ правил по количеству ошибочных прогнозов модели."""
+    errors = predictions.loc[
+        predictions[PredictionCol.RESULT].isin(
+            [
+                PredictionResult.FALSE_ALARM,
+                PredictionResult.MISSED,
+            ]
+        )
+    ]
+
+    summary = (
+        errors.groupby([Col.NAME, PredictionCol.RESULT])
+        .size()
+        .unstack(fill_value=0)
+        .reindex(
+            columns=[
+                PredictionResult.FALSE_ALARM,
+                PredictionResult.MISSED,
+            ],
+            fill_value=0,
+        )
+        .rename(
+            columns={
+                PredictionResult.FALSE_ALARM: "FP",
+                PredictionResult.MISSED: "FN",
+            }
+        )
+        .reset_index()
+    )
+
+    summary["Total"] = summary["FP"] + summary["FN"]
+
+    return (
+        summary.sort_values("Total", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+
+def build_problematic_rules_figure(
+    predictions: pd.DataFrame,
+    top_n: int = 10,
+) -> go.Figure:
+    """Двусторонняя диаграмма ошибок классификации по правилам."""
+    summary = build_problematic_rules(predictions, top_n)
+
+    fig = go.Figure()
+
+    if summary.empty:
+        fig.add_annotation(
+            text="Ошибочные прогнозы отсутствуют",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+
+        fig.update_layout(
+            template="plotly_white",
+            xaxis=dict(visible=False),
+            yaxis=dict(visible=False),
+        )
+
+        return fig
+
+    rule_names = summary[Col.NAME].astype(str)
+
+    short_names = rule_names.map(
+        lambda name: name if len(name) <= 30 else name[:29] + "…"
+    )
+
+    fig.add_trace(
+        go.Bar(
+            y=rule_names,
+            x=-summary["FP"],
+            name="Ложные тревоги (FP)",
+            orientation="h",
+            marker_color="#d5a047",
+            customdata=summary["FP"],
+            hovertemplate=(
+                "%{y}<br>"
+                "Ложные тревоги: %{customdata}"
+                "<extra></extra>"
+            ),
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            y=rule_names,
+            x=summary["FN"],
+            name="Пропуски (FN)",
+            orientation="h",
+            marker_color="#d45468",
+            customdata=summary["FN"],
+            hovertemplate=(
+                "%{y}<br>"
+                "Пропуски: %{customdata}"
+                "<extra></extra>"
+            ),
+        )
+    )
+
+    max_count = max(
+        int(summary["FP"].max()),
+        int(summary["FN"].max()),
+        1,
+    )
+
+    tick_step = max(1, (max_count + 3) // 4)
+    axis_limit = tick_step * 4
+
+    ticks = list(
+        range(-axis_limit, axis_limit + 1, tick_step)
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        barmode="relative",
+        bargap=0.25,
+        margin=dict(l=10, r=15, t=35, b=45),
+        legend=dict(
+            orientation="h",
+            x=0.5,
+            xanchor="center",
+            y=1.05,
+            yanchor="bottom",
+        ),
+        xaxis=dict(
+            title="Количество ошибок",
+            range=[-axis_limit, axis_limit],
+            tickmode="array",
+            tickvals=ticks,
+            ticktext=[str(abs(value)) for value in ticks],
+            zeroline=True,
+            zerolinecolor="#94a3b8",
+            zerolinewidth=1,
+        ),
+        yaxis=dict(
+            autorange="reversed",
+            automargin=True,
+            tickmode="array",
+            tickvals=rule_names.tolist(),
+            ticktext=short_names.tolist(),
+            tickfont=dict(size=11),
+        ),
+        font=dict(size=12),
+    )
+
+    return fig
+
+
+def build_shap_beeswarm_figure(
+    shap_matrix: pd.DataFrame,
+    top_n: int = 10,
+    max_samples: int = 1000,
+) -> go.Figure:
+    """Распределение SHAP-значений по признакам выбранного набора."""
+    fig = go.Figure()
+
+    if shap_matrix.empty:
+        fig.add_annotation(
+            text="Нет данных для отображения SHAP",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+        return fig
+
+    # Сортируем признаки по средней абсолютной важности
+    feature_order = (
+        shap_matrix.abs()
+        .mean(axis=0)
+        .sort_values(ascending=False)
+        .head(top_n)
+        .index.tolist()
+    )
+
+    # Ограничиваем количество отображаемых карточек
+    sample = shap_matrix
+
+    if len(sample) > max_samples:
+        sample = sample.sample(
+            n=max_samples,
+            random_state=42,
+        )
+
+    rng = np.random.default_rng(42)
+
+    for row_index, feature in enumerate(feature_order):
+        values = sample[feature].to_numpy(dtype=float)
+        entity_ids = sample.index.to_numpy()
+
+        valid = np.isfinite(values)
+        values = values[valid]
+        entity_ids = entity_ids[valid]
+
+        if len(values) == 0:
+            continue
+
+        # Распределяем точки по вертикали с учётом
+        # локальной плотности SHAP-значений
+        offsets = np.zeros(len(values))
+
+        bins = np.linspace(
+            values.min(),
+            values.max(),
+            61,
+        )
+
+        bin_indices = np.digitize(
+            values,
+            bins[1:-1],
+        )
+
+        for bin_index in np.unique(bin_indices):
+            indices = np.flatnonzero(
+                bin_indices == bin_index
+            )
+
+            rng.shuffle(indices)
+
+            positions = np.arange(len(indices))
+            positions = np.where(
+                positions % 2 == 0,
+                positions // 2,
+                -(positions + 1) // 2,
+            )
+
+            offsets[indices] = positions
+
+        max_offset = max(
+            np.abs(offsets).max(),
+            1,
+        )
+
+        offsets = offsets / max_offset * 0.35
+
+        fig.add_trace(
+            go.Scattergl(
+                x=values,
+                y=row_index + offsets,
+                mode="markers",
+                name=feature,
+                showlegend=False,
+                marker=dict(
+                    size=5,
+                    opacity=0.65,
+                    color=np.where(
+                        values > 0,
+                        "#d45468",
+                        np.where(
+                            values < 0,
+                            "#3684b9",
+                            "#94a3b8",
+                        ),
+                    ),
+                ),
+                customdata=entity_ids,
+                hovertemplate=(
+                    f"Признак: {feature}<br>"
+                    "Карточка: %{customdata}<br>"
+                    "SHAP: %{x:.4f}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    # Обозначения направлений влияния
+    for label, color in (
+        ("Повышает прогноз «Решён»", "#d45468"),
+        ("Снижает прогноз «Решён»", "#3684b9"),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=[None],
+                y=[None],
+                mode="markers",
+                name=label,
+                marker=dict(
+                    size=8,
+                    color=color,
+                ),
+                showlegend=True,
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_vline(
+        x=0,
+        line_color="#94a3b8",
+        line_width=1,
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        margin=dict(l=10, r=15, t=15, b=65),
+        xaxis=dict(
+            title="Значение SHAP (log-odds)",
+            zeroline=False,
+        ),
+        yaxis=dict(
+            tickmode="array",
+            tickvals=list(range(len(feature_order))),
+            ticktext=feature_order,
+            range=[len(feature_order) - 0.5, -0.5],
+            automargin=True,
+            tickfont=dict(size=11),
+        ),
+        legend=dict(
+            orientation="h",
+            x=0.5,
+            xanchor="center",
+            y=-0.25,
+            yanchor="top",
+            font=dict(size=10),
+        ),
         font=dict(size=12),
     )
 

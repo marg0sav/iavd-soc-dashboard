@@ -7,7 +7,9 @@ from soc_dashboard.analytics import (build_confusion_matrix_figure,
                                     build_shap_figure,
                                     build_group_shap_figure, 
                                     build_threshold_figure,
-                                    build_classification_sankey_figure,)
+                                    build_classification_sankey_figure,
+                                    build_problematic_rules_figure,
+                                    build_shap_beeswarm_figure,)
 from soc_dashboard.data.data import (
     get_card_groups,
     get_dataset_results,
@@ -83,8 +85,16 @@ predictions_df = (
     if dataset_results is not None
     else empty_predictions_df.copy()
 )
+problematic_rules_figure = build_problematic_rules_figure(
+    predictions_df
+)
 dataset_shap_figure = (
     build_group_shap_figure(dataset_results[1])
+    if dataset_results is not None
+    else None
+)
+shap_beeswarm_figure = (
+    build_shap_beeswarm_figure(dataset_results[2])
     if dataset_results is not None
     else None
 )
@@ -123,6 +133,10 @@ def on_dataset_changed(state, var_name, value):
 
     state.predictions_df = empty_predictions_df.copy()
     state.dataset_shap_figure = None
+    state.shap_beeswarm_figure = None
+    state.problematic_rules_figure = (
+    build_problematic_rules_figure(empty_predictions_df)
+    )
     state.dataset_available = False
     state.dataset_message = "Нет модели или данных для выбранного набора."
 
@@ -136,7 +150,13 @@ def on_dataset_changed(state, var_name, value):
         return
 
     state.predictions_df = results[0]
+    state.problematic_rules_figure = (
+    build_problematic_rules_figure(state.predictions_df)
+    )
     state.dataset_shap_figure = build_group_shap_figure(results[1])
+    state.shap_beeswarm_figure = build_shap_beeswarm_figure(
+    results[2]
+)
     state.dataset_available = True
 
 
@@ -399,13 +419,26 @@ with tgb.Page() as ml_page, tgb.part(
                             class_name="soc-ml-placeholder-title",
                         )
 
-        # Анализ проблемных правил и влияния признаков
+        # Анализ ошибок классификации по правилам и влияния признаков
         with tgb.part(class_name="soc-ml-two-grid"):
-            build_placeholder(
-                "Проблемные правила",
-                "Двусторонняя диаграмма ложных тревог "
-                "и пропущенных инцидентов.",
-            )
+            with tgb.part(class_name="soc-panel"):
+                tgb.text("### Ошибки классификации по правилам", mode="md")
+
+                with tgb.part(render="{dataset_available}"):
+                    tgb.chart(
+                        figure="{problematic_rules_figure}",
+                        width="100%",
+                        height="280px",
+                        plot_config="{confusion_chart_config}",
+                    )
+
+                    tgb.text(
+                        "Топ-10 правил по количеству ошибочных прогнозов",
+                        class_name="soc-panel-note",
+                    )
+
+                with tgb.part(render="{not dataset_available}"):
+                    tgb.text("{dataset_message}")
 
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
@@ -440,11 +473,30 @@ with tgb.Page() as ml_page, tgb.part(
         )
 
         with tgb.part(class_name="soc-ml-two-grid"):
-            build_placeholder(
-                "Распределение влияния признаков",
-                "SHAP Beeswarm — распределение "
-                "значений SHAP по признакам.",
-            )
+
+            with tgb.part(class_name="soc-panel"):
+                tgb.text(
+                    "### Распределение влияния признаков",
+                    mode="md",
+                )
+
+                with tgb.part(render="{dataset_available}"):
+                    tgb.chart(
+                        figure="{shap_beeswarm_figure}",
+                        width="100%",
+                        height="320px",
+                        plot_config="{confusion_chart_config}",
+                    )
+
+                    tgb.text(
+                        "Распределение SHAP-значений по выбранному набору. "
+                        "До 1000 карточек.",
+                        class_name="soc-panel-note",
+                    )
+
+                with tgb.part(render="{not dataset_available}"):
+                    tgb.text("{dataset_message}")
+
 
             build_placeholder(
                 "Объяснение отдельного прогноза",

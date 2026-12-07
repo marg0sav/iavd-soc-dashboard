@@ -86,7 +86,9 @@ def get_ml_model() -> SocCatBoostModel | None:
 
 
 @cache
-def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+def get_dataset_results(
+    dataset: str = "test",
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
     model = get_ml_model()
     if model is None: return None
 
@@ -111,9 +113,18 @@ def get_dataset_results(dataset: str = "test",) -> tuple[pd.DataFrame, pd.DataFr
         predictions = (predictions.set_index(Col.ID).loc[incidents[Col.ID]
                                                          .tolist()].reset_index())
 
-    shap_values = model.get_group_shap_values(incidents)
+    shap_matrix = model.get_shap_matrix(incidents)
+    shap_matrix.index = incidents[Col.ID].astype(str).to_numpy()
+    shap_matrix.index.name = Col.ID
 
-    return predictions, shap_values
+    shap_values = pd.DataFrame(
+        {
+            "features": shap_matrix.columns,
+            "shap_values": shap_matrix.abs().mean(axis=0).to_numpy(),
+        }
+    )
+
+    return predictions, shap_values, shap_matrix
 
 
 def get_incident_shap_values(entity_id: str, dataset: str = "test") -> pd.DataFrame | None:
