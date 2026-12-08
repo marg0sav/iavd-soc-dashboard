@@ -416,10 +416,11 @@ with tgb.Page() as ml_page, tgb.part(
                 )
 
         # Оценка качества модели
-        tgb.text(
-            "Оценка качества модели",
-            class_name="soc-ml-section-title",
-        )
+        with tgb.part(render="{selected_dataset == 'test'}"):
+            tgb.text(
+                "Оценка качества модели",
+                class_name="soc-ml-section-title",
+            )
 
         with tgb.part(
             class_name="soc-ml-three-grid",
@@ -493,7 +494,12 @@ with tgb.Page() as ml_page, tgb.part(
                             class_name="soc-ml-placeholder-title",
                         )
 
-        # Анализ ошибок классификации по правилам и влияния признаков
+        # Анализ ошибок и интерпретация предсказаний
+        tgb.text(
+            "Анализ ошибок и интерпретация предсказаний",
+            class_name="soc-ml-section-title",
+        )
+
         with tgb.part(class_name="soc-ml-two-grid"):
             with tgb.part(class_name="soc-panel"):
                 tgb.text("### Ошибки классификации по правилам", mode="md")
@@ -539,12 +545,6 @@ with tgb.Page() as ml_page, tgb.part(
                     render="{not dataset_available}"
                 ):
                     tgb.text("{dataset_message}")
-
-        # Интерпретация предсказаний
-        tgb.text(
-            "Интерпретация предсказаний",
-            class_name="soc-ml-section-title",
-        )
 
         with tgb.part(class_name="soc-ml-two-grid"):
 
