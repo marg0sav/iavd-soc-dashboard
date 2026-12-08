@@ -73,13 +73,33 @@ def get_ml_model_metadata(model_id: str | None = None) -> MLModelMetadata | None
         return None
 
 @cache
-def get_threshold_metrics() -> pd.DataFrame | None:
-    """Метрики качества модели при различных порогах классификации."""
-    if not PATH_TO_THRESHOLD_METRICS.is_file():
+def get_threshold_metrics(
+    model_id: str | None = None,
+) -> pd.DataFrame | None:
+    """Метрики качества выбранной модели при различных порогах."""
+
+    if model_id is None:
+        model_path = PATH_TO_ML_MODEL_JOBLIB
+    else:
+        model_path = get_ml_model_paths().get(model_id)
+
+    if model_path is None:
+        return None
+
+    if model_path.name == "model.joblib":
+        metrics_path = model_path.with_name(
+            "threshold_metrics.json"
+        )
+    else:
+        metrics_path = model_path.with_name(
+            f"{model_path.stem}_threshold_metrics.json"
+        )
+
+    if not metrics_path.is_file():
         return None
 
     try:
-        return pd.read_json(PATH_TO_THRESHOLD_METRICS)
+        return pd.read_json(metrics_path)
     except (ValueError, OSError):
         return None
 

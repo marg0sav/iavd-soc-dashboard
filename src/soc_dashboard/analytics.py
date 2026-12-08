@@ -706,7 +706,6 @@ def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
     )
 
     return figure
-<<<<<<< HEAD
 
 
 def build_threshold_figure(
@@ -1205,5 +1204,3 @@ def build_shap_beeswarm_figure(
     )
 
     return fig
-=======
->>>>>>> origin/main

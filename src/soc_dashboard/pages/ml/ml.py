@@ -80,18 +80,16 @@ def get_model_summary(model_id):
     )
 
     threshold = None
+    threshold_metrics = get_threshold_metrics(model_id)
 
-    if model_id == DEFAULT_MODEL:
-        threshold_metrics = get_threshold_metrics()
-
-        if (
-            threshold_metrics is not None
-            and not threshold_metrics.empty
-        ):
-            threshold = build_threshold_figure(
-                threshold_metrics,
-                metadata.threshold,
-            )
+    if (
+        threshold_metrics is not None
+        and not threshold_metrics.empty
+    ):
+        threshold = build_threshold_figure(
+            threshold_metrics,
+            metadata.threshold,
+        )
 
     return (
         metrics,
@@ -111,8 +109,19 @@ def get_model_summary(model_id):
     classification_sankey_figure,
     threshold_figure,
 ) = get_model_summary(selected_model)
-# Выключаем plotly инстурменты.
+# Включаем plotly инстурменты.
 confusion_chart_config = {"displayModeBar": False, "responsive": True}
+
+interactive_chart_config = {
+    "displayModeBar": "hover",
+    "responsive": True,
+    "displaylogo": False,
+    "modeBarButtonsToRemove": [
+        "select2d",
+        "lasso2d",
+        "toImage",
+    ],
+}
 
 # Тестовый набор выбран по умолчанию.
 selected_dataset = "test"
@@ -488,7 +497,7 @@ with tgb.Page() as ml_page, tgb.part(
                         figure="{threshold_figure}",
                         width="100%",
                         height="280px",
-                        plot_config="{confusion_chart_config}",
+                        plot_config="{interactive_chart_config}",
                     )
 
                     tgb.text(
@@ -514,7 +523,7 @@ with tgb.Page() as ml_page, tgb.part(
                         figure="{problematic_rules_figure}",
                         width="100%",
                         height="280px",
-                        plot_config="{confusion_chart_config}",
+                        plot_config="{interactive_chart_config}",
                     )
 
                     tgb.text(
@@ -570,7 +579,7 @@ with tgb.Page() as ml_page, tgb.part(
                         figure="{shap_beeswarm_figure}",
                         width="100%",
                         height="320px",
-                        plot_config="{confusion_chart_config}",
+                        plot_config="{interactive_chart_config}",
                     )
 
                     tgb.text(
