@@ -718,9 +718,20 @@ def build_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
     return apply_ml_chart_style(figure)
 
 
-def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
+def build_group_shap_figure(
+    shap_df: pd.DataFrame,
+    top_n: int | None = 10,
+) -> go.Figure:
 
-    top = shap_df.nlargest(10, "shap_values").sort_values("shap_values")
+    top = shap_df.sort_values(
+        "shap_values",
+        ascending=False,
+    )
+
+    if top_n is not None:
+        top = top.head(top_n)
+
+    top = top.sort_values("shap_values")
     figure = go.Figure(
         go.Bar(
             x=top["shap_values"],
@@ -732,7 +743,6 @@ def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
 
     figure.update_layout(
         xaxis_title="Средний SHAP по набору",
-        height=280,
         margin={"l": 20, "r": 20, "t": 20, "b": 40},
         yaxis={"automargin": True},
     )
@@ -1067,7 +1077,7 @@ def build_problematic_rules_figure(
 
 def build_shap_beeswarm_figure(
     shap_matrix: pd.DataFrame,
-    top_n: int = 10,
+    top_n: int | None = 10,
     max_samples: int = 1000,
 ) -> go.Figure:
     """Распределение SHAP-значений по признакам выбранного набора."""
@@ -1085,13 +1095,16 @@ def build_shap_beeswarm_figure(
         return fig
 
     # Сортируем признаки по средней абсолютной важности
-    feature_order = (
+    feature_importance = (
         shap_matrix.abs()
         .mean(axis=0)
         .sort_values(ascending=False)
-        .head(top_n)
-        .index.tolist()
     )
+
+    if top_n is not None:
+        feature_importance = feature_importance.head(top_n)
+
+    feature_order = feature_importance.index.tolist()
 
     # Ограничиваем количество отображаемых карточек
     sample = shap_matrix
@@ -1248,6 +1261,15 @@ def build_shap_result_heatmap_figure(
 
     if shap_matrix is None or shap_matrix.empty:
         return None
+
+    feature_order = (
+        shap_matrix.abs()
+        .mean(axis=0)
+        .sort_values(ascending=False)
+        .index.tolist()
+    )
+
+    shap_matrix = shap_matrix.loc[:, feature_order]
 
     prediction_ids = predictions[Col.ID].astype(str)
 

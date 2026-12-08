@@ -147,8 +147,41 @@ empty_predictions_df = pd.DataFrame(
     }
 )
 
+def build_filtered_shap_figures(
+    predictions,
+    shap_values,
+    shap_matrix,
+    selected_features,
+):
+    if not selected_features:
+        return None, None, None
 
-def get_dataset_view(dataset, model_id):
+    filtered_matrix = shap_matrix.loc[:, selected_features]
+
+    filtered_values = shap_values.loc[
+        shap_values["features"].isin(selected_features)
+    ]
+
+    return (
+        build_group_shap_figure(
+            filtered_values,
+            top_n=None,
+        ),
+        build_shap_beeswarm_figure(
+            filtered_matrix,
+            top_n=None,
+        ),
+        build_shap_result_heatmap_figure(
+            predictions,
+            filtered_matrix,
+        ),
+    )
+
+def get_dataset_view(
+    dataset,
+    model_id,
+    selected_features=None,
+):
     message = (
         "Нет модели или данных для выбранного набора."
         if model_id
@@ -161,12 +194,41 @@ def get_dataset_view(dataset, model_id):
         if results is not None:
             predictions, shap_values, shap_matrix = results
 
+            feature_options = (
+                shap_matrix.abs()
+                .mean(axis=0)
+                .sort_values(ascending=False)
+                .index.tolist()
+            )
+
+            if selected_features is None:
+                selected_features = feature_options[:10]
+            else:
+                selected_features = [
+                    feature
+                    for feature in feature_options
+                    if feature in selected_features
+                ]
+
+            (
+                importance_figure,
+                beeswarm_figure,
+                heatmap_figure,
+            ) = build_filtered_shap_figures(
+                predictions,
+                shap_values,
+                shap_matrix,
+                selected_features,
+            )
+
             return (
                 predictions,
-                build_group_shap_figure(shap_values),
+                importance_figure,
                 build_problematic_rules_figure(predictions),
-                build_shap_beeswarm_figure(shap_matrix),
-                build_shap_result_heatmap_figure(predictions, shap_matrix),
+                beeswarm_figure,
+                heatmap_figure,
+                feature_options,
+                selected_features,
                 True,
                 "",
             )
@@ -174,7 +236,7 @@ def get_dataset_view(dataset, model_id):
     except ValueError as error:
         message = str(error)
 
-    except Exception:
+    except Exception:  # noqa: BLE001
         message = "Не удалось получить прогнозы модели."
 
     return (
@@ -183,6 +245,8 @@ def get_dataset_view(dataset, model_id):
         None,
         None,
         None,
+        [],
+        [],
         False,
         message,
     )
@@ -194,9 +258,24 @@ def get_dataset_view(dataset, model_id):
     problematic_rules_figure,
     shap_beeswarm_figure,
     shap_result_heatmap_figure,
+    feature_options,
+    selected_features,
     dataset_available,
     dataset_message,
 ) = get_dataset_view(selected_dataset, selected_model)
+
+def get_shap_chart_height(features):
+    return f"{max(360, len(features) * 26 + 100)}px"
+
+
+shap_chart_height = get_shap_chart_height(
+    selected_features
+)
+
+feature_selection_message = (
+    f"Выбрано: {len(selected_features)} "
+    f"из {len(feature_options)}"
+)
 # Подсветка строк, где модель ошиблась
 PREDICTION_ROW_CLASSES = {
     PredictionResult.MISSED: "prediction-missed",
@@ -225,7 +304,9 @@ def format_incident_name(state, value, index, row, column_name):
 
 
 def on_selection_changed(state, var_name, value):
-    if var_name == "selected_model":
+    model_changed = var_name == "selected_model"
+
+    if model_changed:
         state.selected_model = value or default_model
 
         (
@@ -244,19 +325,80 @@ def on_selection_changed(state, var_name, value):
     state.shap_available = False
     state.shap_figure = None
 
+    previous_features = (
+        None
+        if model_changed
+        else state.selected_features
+    )
+
     (
         state.predictions_df,
         state.dataset_shap_figure,
         state.problematic_rules_figure,
         state.shap_beeswarm_figure,
         state.shap_result_heatmap_figure,
+        state.feature_options,
+        state.selected_features,
         state.dataset_available,
         state.dataset_message,
     ) = get_dataset_view(
         state.selected_dataset,
         state.selected_model,
+        previous_features,
     )
 
+    state.shap_chart_height = get_shap_chart_height(
+        state.selected_features
+    )
+
+    state.feature_selection_message = (
+        f"Выбрано: {len(state.selected_features)} "
+        f"из {len(state.feature_options)}"
+    )
+
+def on_features_changed(state, var_name, value):
+    state.selected_features = [
+        feature
+        for feature in state.feature_options
+        if feature in (value or [])
+    ]
+
+    state.shap_chart_height = get_shap_chart_height(
+        state.selected_features
+    )
+
+    state.feature_selection_message = (
+        f"Выбрано: {len(state.selected_features)} "
+        f"из {len(state.feature_options)}"
+    )
+
+    results = get_dataset_results(
+        state.selected_dataset,
+        state.selected_model,
+    )
+
+    if results is None:
+        return
+
+    predictions, shap_values, shap_matrix = results
+
+    (
+        state.dataset_shap_figure,
+        state.shap_beeswarm_figure,
+        state.shap_result_heatmap_figure,
+    ) = build_filtered_shap_figures(
+        predictions,
+        shap_values,
+        shap_matrix,
+        state.selected_features,
+    )
+
+def reset_top_features(state):
+    on_features_changed(
+        state,
+        "selected_features",
+        state.feature_options[:10],
+    )
 
 def load_incident(state, entity_id):
     incident_service = (
@@ -495,11 +637,33 @@ with tgb.Page() as ml_page, tgb.part(
                         )
 
         # Анализ ошибок и интерпретация предсказаний
-        tgb.text(
-            "Анализ ошибок и интерпретация предсказаний",
-            class_name="soc-ml-section-title",
-        )
+        with tgb.part(class_name="soc-ml-feature-toolbar"):
+            tgb.text(
+                "Анализ ошибок и интерпретация предсказаний",
+                class_name="soc-ml-section-title",
+            )
 
+            with tgb.part(
+                class_name="soc-ml-feature-controls",
+                render="{dataset_available}",
+            ):
+                tgb.selector(
+                    "{selected_features}",
+                    lov="{feature_options}",
+                    label="Признаки модели",
+                    multiple=True,
+                    dropdown=True,
+                    value_by_id=True,
+                    show_select_all=True,
+                    selection_message="{feature_selection_message}",
+                    width="280px",
+                    on_change=on_features_changed,
+                )
+
+                tgb.button(
+                    "Топ-10",
+                    on_action=reset_top_features,
+                )
         with tgb.part(class_name="soc-ml-two-grid"):
             with tgb.part(class_name="soc-panel"):
                 tgb.text("### Ошибки классификации по правилам", mode="md")
@@ -508,7 +672,7 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.chart(
                         figure="{problematic_rules_figure}",
                         width="100%",
-                        height="280px",
+                        height="{shap_chart_height}",
                         plot_config="{interactive_chart_config}",
                     )
 
@@ -532,9 +696,18 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.chart(
                         figure="{dataset_shap_figure}",
                         width="100%",
-                        height="280px",
+                        height="{shap_chart_height}",
                         plot_config="{confusion_chart_config}",
                     )
+
+                    with tgb.part(
+                        render="{dataset_available and not bool(selected_features)}",
+                        class_name="soc-ml-placeholder",
+                    ):
+                        tgb.text(
+                            "Выберите признаки для отображения",
+                            class_name="soc-ml-placeholder-note",
+                        )
 
                     tgb.text(
                         "Средний модуль SHAP по выбранному набору.",
@@ -558,9 +731,18 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.chart(
                         figure="{shap_beeswarm_figure}",
                         width="100%",
-                        height="360px",
+                        height="{shap_chart_height}",
                         plot_config="{interactive_chart_config}",
                     )
+
+                    with tgb.part(
+                        render="{dataset_available and not bool(selected_features)}",
+                        class_name="soc-ml-placeholder",
+                    ):
+                        tgb.text(
+                            "Выберите признаки для отображения",
+                            class_name="soc-ml-placeholder-note",
+                        )
 
                     tgb.text(
                         "Распределение SHAP-значений по выбранному набору. "
@@ -582,9 +764,18 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.chart(
                         figure="{shap_result_heatmap_figure}",
                         width="100%",
-                        height="360px",
+                        height="{shap_chart_height}",
                         plot_config="{interactive_chart_config}",
                     )
+
+                    with tgb.part(
+                        render="{dataset_available and not bool(selected_features)}",
+                        class_name="soc-ml-placeholder",
+                    ):
+                        tgb.text(
+                            "Выберите признаки для отображения",
+                            class_name="soc-ml-placeholder-note",
+                        )
 
                     tgb.text(
                         "Средний SHAP по группам TP, FN, TN и FP.",
