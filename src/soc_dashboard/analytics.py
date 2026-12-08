@@ -2,6 +2,7 @@ from datetime import date
 from html import escape
 from textwrap import shorten, wrap
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -15,6 +16,43 @@ from soc_dashboard.domain.severity import (
     Severity,
     parse_severity,
 )
+from soc_dashboard.inference.evaluation import (
+    VERDICT_FALSE_POSITIVE,
+    VERDICT_RESOLVED,
+    PredictionCol,
+    PredictionResult,
+)
+
+ML_CHART_FONT = "Arial, sans-serif"
+ML_CHART_FONT_SIZE = 12
+ML_AXIS_TITLE_SIZE = 14
+ML_LEGEND_FONT_SIZE = 11
+
+
+def apply_ml_chart_style(fig: go.Figure) -> go.Figure:
+    """Единый стиль оформления ML-визуализаций."""
+    fig.update_layout(
+        template="plotly_white",
+        font={
+            "family": ML_CHART_FONT,
+            "size": ML_CHART_FONT_SIZE,
+        },
+        legend={
+            "font": {"size": ML_LEGEND_FONT_SIZE},
+        },
+    )
+
+    fig.update_xaxes(
+        tickfont={"size": ML_CHART_FONT_SIZE},
+        title_font={"size": ML_AXIS_TITLE_SIZE},
+    )
+
+    fig.update_yaxes(
+        tickfont={"size": ML_CHART_FONT_SIZE},
+        title_font={"size": ML_AXIS_TITLE_SIZE},
+    )
+
+    return fig
 
 
 def _normalize_df(df: pd.DataFrame) -> pd.DataFrame:
@@ -651,7 +689,7 @@ def build_confusion_matrix_figure(cm: MLModelConfusionMatrix) -> go.Figure:
             "fixedrange": True,
         },
     )
-    return fig
+    return apply_ml_chart_style(fig)
 
 
 def build_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
@@ -678,12 +716,23 @@ def build_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
         margin={"l": 20, "r": 20, "t": 20, "b": 40},
         yaxis={"automargin": True},
     )
-    return figure
+    return apply_ml_chart_style(figure)
 
 
-def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
+def build_group_shap_figure(
+    shap_df: pd.DataFrame,
+    top_n: int | None = 10,
+) -> go.Figure:
 
-    top = shap_df.nlargest(10, "shap_values").sort_values("shap_values")
+    top = shap_df.sort_values(
+        "shap_values",
+        ascending=False,
+    )
+
+    if top_n is not None:
+        top = top.head(top_n)
+
+    top = top.sort_values("shap_values")
     figure = go.Figure(
         go.Bar(
             x=top["shap_values"],
@@ -695,9 +744,614 @@ def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
 
     figure.update_layout(
         xaxis_title="Средний SHAP по набору",
-        height=280,
         margin={"l": 20, "r": 20, "t": 20, "b": 40},
         yaxis={"automargin": True},
     )
 
-    return figure
+    return apply_ml_chart_style(figure)
+
+
+def build_threshold_figure(
+    df: pd.DataFrame,
+    current_threshold: float,
+) -> go.Figure:
+    """График зависимости качества модели от порога классификации."""
+    fig = go.Figure()
+
+    for column, label, color in (
+        ("Precision", "Precision", "#3684b9"),
+        ("Recall", "Recall", "#26978c"),
+        ("F1", "F1-score", "#8794aa"),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=df["Threshold"],
+                y=df[column],
+                mode="lines+markers",
+                name=label,
+                line={"color": color, "width": 2},
+                marker={"size": 6},
+                hovertemplate=("Порог: %{x:.1f}<br>Значение: %{y:.1%}<extra></extra>"),
+            )
+        )
+
+    fig.add_vline(
+        x=current_threshold,
+        line_dash="dash",
+        line_color="#64748b",
+        annotation_text=f"Порог: {current_threshold:g}",
+        annotation_position="top left",
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        margin={"l": 45, "r": 15, "t": 25, "b": 65},
+        hovermode="x unified",
+        legend={
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.25,
+            "xanchor": "center",
+            "x": 0.5,
+        },
+        xaxis={
+            "title": "Порог классификации",
+            "tickmode": "array",
+            "tickvals": df["Threshold"].tolist(),
+            "range": [0, 1],
+        },
+        yaxis={
+            "title": "Значение метрики",
+            "range": [0, 1],
+            "tickformat": ".0%",
+        },
+    )
+
+    return apply_ml_chart_style(fig)
+
+
+def build_classification_sankey_figure(
+    confusion_matrix,
+) -> go.Figure:
+    """Диаграмма потоков классификации модели."""
+
+    tp = confusion_matrix.tp
+    tn = confusion_matrix.tn
+    fp = confusion_matrix.fp
+    fn = confusion_matrix.fn
+
+    total = tp + tn + fp + fn
+
+    values = [tp, fn, fp, tn]
+
+    percentages = [value / total * 100 if total else 0 for value in values]
+
+    fig = go.Figure(
+        go.Sankey(
+            arrangement="fixed",
+            node={
+                "pad": 20,
+                "thickness": 16,
+                "line": {
+                    "color": "rgba(0, 0, 0, 0)",
+                    "width": 0,
+                },
+                "label": [
+                    "Решён",
+                    "False Positive",
+                    "Решён",
+                    "False Positive",
+                ],
+                "color": [
+                    "#3684b9",
+                    "#94a3b8",
+                    "#3684b9",
+                    "#94a3b8",
+                ],
+                "x": [0.02, 0.02, 0.98, 0.98],
+                "y": [0.05, 0.55, 0.15, 0.75],
+                "hovertemplate": ("%{label}<br>Карточек: %{value:,.0f}<extra></extra>"),
+            },
+            link={
+                "source": [0, 0, 1, 1],
+                "target": [2, 3, 2, 3],
+                "value": values,
+                "color": [
+                    "rgba(54, 132, 185, 0.55)",
+                    "rgba(212, 84, 104, 0.75)",
+                    "rgba(197, 138, 46, 0.65)",
+                    "rgba(148, 163, 184, 0.45)",
+                ],
+                "label": [
+                    "TP — обнаруженные инциденты",
+                    "FN — пропущенные инциденты",
+                    "FP — ложные тревоги",
+                    "TN — верно отклонённые тревоги",
+                ],
+                "customdata": percentages,
+                "hovertemplate": (
+                    "%{label}<br>"
+                    "Карточек: %{value:,.0f}<br>"
+                    "Доля выборки: %{customdata:.1f}%"
+                    "<extra></extra>"
+                ),
+            },
+        )
+    )
+
+    fig.add_annotation(
+        x=0,
+        y=1.15,
+        xref="paper",
+        yref="paper",
+        text="Реальный класс",
+        showarrow=False,
+        xanchor="left",
+    )
+
+    fig.add_annotation(
+        x=1,
+        y=1.15,
+        xref="paper",
+        yref="paper",
+        text="Прогноз модели",
+        showarrow=False,
+        xanchor="right",
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        margin={"l": 10, "r": 10, "t": 35, "b": 15},
+        font={"size": 12},
+    )
+
+    return apply_ml_chart_style(fig)
+
+
+def build_problematic_rules(
+    predictions: pd.DataFrame,
+    top_n: int = 10,
+) -> pd.DataFrame:
+    """Топ правил по количеству ошибочных прогнозов модели."""
+    errors = predictions.loc[
+        predictions[PredictionCol.RESULT].isin(
+            [
+                PredictionResult.FALSE_ALARM,
+                PredictionResult.MISSED,
+            ]
+        )
+    ]
+
+    summary = (
+        errors.groupby([Col.NAME, PredictionCol.RESULT])
+        .size()
+        .unstack(fill_value=0)
+        .reindex(
+            columns=[
+                PredictionResult.FALSE_ALARM,
+                PredictionResult.MISSED,
+            ],
+            fill_value=0,
+        )
+        .rename(
+            columns={
+                PredictionResult.FALSE_ALARM: "FP",
+                PredictionResult.MISSED: "FN",
+            }
+        )
+        .reset_index()
+    )
+
+    summary["Total"] = summary["FP"] + summary["FN"]
+
+    return (
+        summary.sort_values("Total", ascending=False).head(top_n).reset_index(drop=True)
+    )
+
+
+def build_problematic_rules_figure(
+    predictions: pd.DataFrame,
+    top_n: int = 10,
+) -> go.Figure:
+    """Двусторонняя диаграмма ошибок классификации по правилам."""
+    summary = build_problematic_rules(predictions, top_n)
+
+    fig = go.Figure()
+
+    if summary.empty:
+        fig.add_annotation(
+            text="Ошибочные прогнозы отсутствуют",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+
+        fig.update_layout(
+            template="plotly_white",
+            xaxis={"visible": False},
+            yaxis={"visible": False},
+        )
+
+        return fig
+
+    rule_names = summary[Col.NAME].astype(str)
+
+    short_names = rule_names.map(
+        lambda name: name if len(name) <= 30 else name[:29] + "…"
+    )
+
+    fig.add_trace(
+        go.Bar(
+            y=rule_names,
+            x=-summary["FP"],
+            name="Ложные тревоги (FP)",
+            orientation="h",
+            marker_color="#d5a047",
+            customdata=summary["FP"],
+            hovertemplate=("%{y}<br>Ложные тревоги: %{customdata}<extra></extra>"),
+        )
+    )
+
+    fig.add_trace(
+        go.Bar(
+            y=rule_names,
+            x=summary["FN"],
+            name="Пропуски (FN)",
+            orientation="h",
+            marker_color="#d45468",
+            customdata=summary["FN"],
+            hovertemplate=("%{y}<br>Пропуски: %{customdata}<extra></extra>"),
+        )
+    )
+
+    max_count = max(
+        int(summary["FP"].max()),
+        int(summary["FN"].max()),
+        1,
+    )
+
+    tick_step = max(1, (max_count + 3) // 4)
+    axis_limit = tick_step * 4
+
+    ticks = list(range(-axis_limit, axis_limit + 1, tick_step))
+
+    fig.update_layout(
+        template="plotly_white",
+        barmode="relative",
+        bargap=0.25,
+        margin={"l": 10, "r": 15, "t": 35, "b": 45},
+        legend={
+            "orientation": "h",
+            "x": 0.5,
+            "xanchor": "center",
+            "y": 1.05,
+            "yanchor": "bottom",
+        },
+        xaxis={
+            "title": "Количество ошибок",
+            "range": [-axis_limit, axis_limit],
+            "tickmode": "array",
+            "tickvals": ticks,
+            "ticktext": [str(abs(value)) for value in ticks],
+            "zeroline": True,
+            "zerolinecolor": "#94a3b8",
+            "zerolinewidth": 1,
+        },
+        yaxis={
+            "autorange": "reversed",
+            "automargin": True,
+            "tickmode": "array",
+            "tickvals": rule_names.tolist(),
+            "ticktext": short_names.tolist(),
+            "tickfont": {"size": 11},
+        },
+        font={"size": 12},
+    )
+
+    return apply_ml_chart_style(fig)
+
+
+def build_shap_beeswarm_figure(
+    shap_matrix: pd.DataFrame,
+    top_n: int | None = 10,
+    max_samples: int = 1000,
+) -> go.Figure:
+    """Распределение SHAP-значений по признакам выбранного набора."""
+    fig = go.Figure()
+
+    if shap_matrix.empty:
+        fig.add_annotation(
+            text="Нет данных для отображения SHAP",
+            x=0.5,
+            y=0.5,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+        )
+        return fig
+
+    # Сортируем признаки по средней абсолютной важности
+    feature_importance = shap_matrix.abs().mean(axis=0).sort_values(ascending=False)
+
+    if top_n is not None:
+        feature_importance = feature_importance.head(top_n)
+
+    feature_order = feature_importance.index.tolist()
+
+    # Ограничиваем количество отображаемых карточек
+    sample = shap_matrix
+
+    if len(sample) > max_samples:
+        sample = sample.sample(
+            n=max_samples,
+            random_state=42,
+        )
+
+    rng = np.random.default_rng(42)
+
+    for row_index, feature in enumerate(feature_order):
+        values = sample[feature].to_numpy(dtype=float)
+        entity_ids = sample.index.to_numpy()
+
+        valid = np.isfinite(values)
+        values = values[valid]
+        entity_ids = entity_ids[valid]
+
+        if len(values) == 0:
+            continue
+
+        # Распределяем точки по вертикали с учётом
+        # локальной плотности SHAP-значений
+        offsets = np.zeros(len(values))
+
+        bins = np.linspace(
+            values.min(),
+            values.max(),
+            61,
+        )
+
+        bin_indices = np.digitize(
+            values,
+            bins[1:-1],
+        )
+
+        for bin_index in np.unique(bin_indices):
+            indices = np.flatnonzero(bin_indices == bin_index)
+
+            rng.shuffle(indices)
+
+            positions = np.arange(len(indices))
+            positions = np.where(
+                positions % 2 == 0,
+                positions // 2,
+                -(positions + 1) // 2,
+            )
+
+            offsets[indices] = positions
+
+        max_offset = max(
+            np.abs(offsets).max(),
+            1,
+        )
+
+        offsets = offsets / max_offset * 0.35
+
+        fig.add_trace(
+            go.Scattergl(
+                x=values,
+                y=row_index + offsets,
+                mode="markers",
+                name=feature,
+                showlegend=False,
+                marker={
+                    "size": 5,
+                    "opacity": 0.65,
+                    "color": np.where(
+                        values > 0,
+                        "#d45468",
+                        np.where(
+                            values < 0,
+                            "#3684b9",
+                            "#94a3b8",
+                        ),
+                    ),
+                },
+                customdata=entity_ids,
+                hovertemplate=(
+                    f"Признак: {feature}<br>"
+                    "Карточка: %{customdata}<br>"
+                    "SHAP: %{x:.4f}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    # Обозначения направлений влияния
+    for label, color in (
+        ("Повышает прогноз «Решён»", "#d45468"),
+        ("Снижает прогноз «Решён»", "#3684b9"),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=[None],
+                y=[None],
+                mode="markers",
+                name=label,
+                marker={
+                    "size": 8,
+                    "color": color,
+                },
+                showlegend=True,
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_vline(
+        x=0,
+        line_color="#94a3b8",
+        line_width=1,
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        margin={"l": 10, "r": 15, "t": 15, "b": 65},
+        xaxis={
+            "title": "Значение SHAP (log-odds)",
+            "zeroline": False,
+        },
+        yaxis={
+            "tickmode": "array",
+            "tickvals": list(range(len(feature_order))),
+            "ticktext": feature_order,
+            "range": [len(feature_order) - 0.5, -0.5],
+            "automargin": True,
+            "tickfont": {"size": 11},
+        },
+        legend={
+            "orientation": "h",
+            "x": 0.5,
+            "xanchor": "center",
+            "y": -0.25,
+            "yanchor": "top",
+            "font": {"size": 10},
+        },
+        font={"size": 12},
+    )
+
+    return apply_ml_chart_style(fig)
+
+
+def build_shap_result_heatmap_figure(
+    predictions: pd.DataFrame,
+    shap_matrix: pd.DataFrame,
+) -> go.Figure | None:
+    """Тепловая карта среднего SHAP по типам прогнозов: TP, FN, TN, FP."""
+
+    if predictions is None or predictions.empty:
+        return None
+
+    if shap_matrix is None or shap_matrix.empty:
+        return None
+
+    feature_order = (
+        shap_matrix.abs().mean(axis=0).sort_values(ascending=False).index.tolist()
+    )
+
+    shap_matrix = shap_matrix.loc[:, feature_order]
+
+    prediction_ids = predictions[Col.ID].astype(str)
+
+    tp_ids = prediction_ids[
+        (predictions[PredictionCol.RESULT] == PredictionResult.MATCH)
+        & (predictions[PredictionCol.ACTUAL] == VERDICT_RESOLVED)
+    ]
+
+    tn_ids = prediction_ids[
+        (predictions[PredictionCol.RESULT] == PredictionResult.MATCH)
+        & (predictions[PredictionCol.ACTUAL] == VERDICT_FALSE_POSITIVE)
+    ]
+
+    fp_ids = prediction_ids[
+        predictions[PredictionCol.RESULT] == PredictionResult.FALSE_ALARM
+    ]
+
+    fn_ids = prediction_ids[
+        predictions[PredictionCol.RESULT] == PredictionResult.MISSED
+    ]
+
+    groups = [
+        ("TP", "Обнаруженные", tp_ids),
+        ("FN", "Пропущенные", fn_ids),
+        ("TN", "Верно отклонённые", tn_ids),
+        ("FP", "Ложные тревоги", fp_ids),
+    ]
+
+    heatmap_columns = []
+    heatmap_values = []
+
+    for short_label, full_label, ids in groups:
+        ids = ids.astype(str)
+        subset = shap_matrix.loc[shap_matrix.index.intersection(ids)]
+
+        if subset.empty:
+            values = np.full(len(shap_matrix.columns), np.nan)
+        else:
+            values = subset.mean(axis=0).to_numpy()
+
+        heatmap_columns.append(f"{short_label}<br><sup>{full_label}</sup>")
+        heatmap_values.append(values)
+
+    z = np.column_stack(heatmap_values)
+    features = list(shap_matrix.columns)
+
+    text = [
+        [f"{value:+.2f}" if np.isfinite(value) else "—" for value in row] for row in z
+    ]
+
+    finite_values = np.abs(z[np.isfinite(z)])
+
+    abs_max = float(finite_values.max()) if finite_values.size else 1.0
+
+    if abs_max == 0:
+        abs_max = 1.0
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=z,
+            x=heatmap_columns,
+            y=features,
+            zmid=0,
+            zmin=-abs_max,
+            zmax=abs_max,
+            colorscale=[
+                [0.0, "#2b83ba"],
+                [0.5, "#f7f7f7"],
+                [1.0, "#d95f75"],
+            ],
+            text=text,
+            texttemplate="%{text}",
+            textfont={"size": 12},
+            hovertemplate=(
+                "Признак: %{y}<br>Группа: %{x}<br>Средний SHAP: %{z:.3f}<extra></extra>"
+            ),
+            colorbar={
+                "orientation": "h",
+                "x": 0.5,
+                "xanchor": "center",
+                "y": -0.04,
+                "yanchor": "top",
+                "len": 0.75,
+                "thickness": 12,
+                "xpad": 0,
+                "ypad": 0,
+                "outlinewidth": 0,
+                "tickmode": "array",
+                "tickvals": [-abs_max, 0, abs_max],
+                "ticktext": [
+                    "Снижает прогноз",
+                    "0",
+                    "Повышает прогноз",
+                ],
+                "tickfont": {"size": 10},
+            },
+        )
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        autosize=True,
+        margin={"l": 10, "r": 15, "t": 40, "b": 85},
+        xaxis={
+            "side": "top",
+            "tickfont": {"size": 11},
+        },
+        yaxis={
+            "autorange": "reversed",
+            "automargin": True,
+            "tickfont": {"size": 11},
+        },
+    )
+
+    return apply_ml_chart_style(fig)

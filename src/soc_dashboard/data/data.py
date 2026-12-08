@@ -23,6 +23,8 @@ PATH_TO_ML_MODEL_METADATA = PATH_TO_MODEL_DIRECTORY / "metadata.json"
 
 PATH_TO_ML_MODEL_JOBLIB = PATH_TO_MODEL_DIRECTORY / "model.joblib"
 
+PATH_TO_THRESHOLD_METRICS = PATH_TO_MODEL_DIRECTORY / "threshold_metrics.json"
+
 PATH_TO_PURE_TEST_DATA = (
     Path(__file__).resolve().parents[3] / "data" / "pure_test.parquet"
 )
@@ -72,6 +74,34 @@ def get_ml_model_metadata(model_id: str | None = None) -> MLModelMetadata | None
 
 
 @cache
+def get_threshold_metrics(
+    model_id: str | None = None,
+) -> pd.DataFrame | None:
+    """Метрики качества выбранной модели при различных порогах."""
+
+    if model_id is None:
+        model_path = PATH_TO_ML_MODEL_JOBLIB
+    else:
+        model_path = get_ml_model_paths().get(model_id)
+
+    if model_path is None:
+        return None
+
+    if model_path.name == "model.joblib":
+        metrics_path = model_path.with_name("threshold_metrics.json")
+    else:
+        metrics_path = model_path.with_name(f"{model_path.stem}_threshold_metrics.json")
+
+    if not metrics_path.is_file():
+        return None
+
+    try:
+        return pd.read_json(metrics_path)
+    except (ValueError, OSError):
+        return None
+
+
+@cache
 def get_pure_test_data_service() -> IncidentService | None:
     if not PATH_TO_PURE_TEST_DATA.is_file():
         return None
@@ -96,7 +126,7 @@ def get_ml_model(model_id: str | None = None) -> SocCatBoostModel | None:
 def get_dataset_results(
     dataset: str = "test",
     model_id: str | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
     model = get_ml_model(model_id)
     if model is None:
         return None
@@ -123,9 +153,18 @@ def get_dataset_results(
             predictions.set_index(Col.ID).loc[incidents[Col.ID].tolist()].reset_index()
         )
 
-    shap_values = model.get_group_shap_values(incidents)
+    shap_matrix = model.get_shap_matrix(incidents)
+    shap_matrix.index = incidents[Col.ID].astype(str).to_numpy()
+    shap_matrix.index.name = Col.ID
 
-    return predictions, shap_values
+    shap_values = pd.DataFrame(
+        {
+            "features": shap_matrix.columns,
+            "shap_values": shap_matrix.abs().mean(axis=0).to_numpy(),
+        }
+    )
+
+    return predictions, shap_values, shap_matrix
 
 
 def get_incident_shap_values(

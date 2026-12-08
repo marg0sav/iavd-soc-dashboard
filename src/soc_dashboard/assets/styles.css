@@ -217,11 +217,7 @@ body {
 }
 
 .soc-analytics .taipy-chart { display: block; margin: 0; }
-/* Страница ML */
-.soc-ml-list { grid-column: span 4; }
-/* Справа от метаданных: 4 + 2 колонки сетки soc-metrics */
-.soc-ml-confusion { grid-column: span 2; }
-.soc-ml-list ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+
 /* Если модель допустила пропуск или ошиблась - выделяем цветом */
 .soc-ml-predictions tr.prediction-missed td { background: #fde0dd; }
 .soc-ml-predictions tr.prediction-false td { background: #fff7e6; }
@@ -277,5 +273,177 @@ body {
 /* Адаптивное отображение */
 @media (max-width: 1000px) {
     .soc-admin-panels { grid-template-columns: 1fr; }
-    .soc-admin .soc-metrics { grid-template-columns: repeat(3, minmax(0, 1fr));}
+    .soc-admin .soc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr));}
+}
+
+/* ===== ML page ===== */
+
+.soc-ml-page {
+    --ml-chart-height: 280px;
+    gap: 12px;
+}
+
+.soc-ml-page .soc-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.soc-ml-page .soc-panel {padding: 12px;}
+
+.soc-ml-page h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Цвета показателей ошибок */
+
+.soc-ml-page .metric-fp .metric-value {color: #c58a2e;}
+.soc-ml-page .metric-fn .metric-value {color: #d45468;}
+
+/* Компактная панель метаданных */
+
+.soc-ml-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    min-width: 0;
+}
+
+.soc-ml-meta-item {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.soc-ml-meta-label {
+    font-size: 12px;
+    color: #625c5a;
+}
+
+.soc-ml-meta-value {
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.soc-ml-meta-footer {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #eceff3;
+}
+
+/* Расположение визуализаций */
+
+.soc-ml-three-grid,
+.soc-ml-two-grid {
+    display: grid;
+    align-items: stretch;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+}
+
+.soc-ml-three-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.soc-ml-two-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Заголовки аналитических блоков */
+
+.soc-ml-section-title {
+    margin: 4px 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Заглушки будущих визуализаций */
+
+.soc-ml-placeholder {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: var(--ml-chart-height);
+    gap: 8px;
+    padding: 16px;
+    border: 1px dashed #c8d0da;
+    border-radius: 8px;
+    background: #f9fbfc;
+    text-align: center;
+}
+
+.soc-ml-placeholder-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #667483;
+}
+
+.soc-ml-placeholder-note {
+    font-size: 12px;
+    color: #728091;
+    max-width: 280px;
+}
+
+/* Таблица прогнозов */
+
+.soc-ml-results {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+/* Адаптивное отображение */
+
+@media (max-width: 1000px) {
+    .soc-ml-page .soc-metrics {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .soc-ml-meta-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .soc-ml-three-grid,
+    .soc-ml-two-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 1000px) {
+    .soc-ml-page .soc-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .soc-ml-meta-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .soc-ml-three-grid,
+    .soc-ml-two-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.soc-ml-feature-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.soc-ml-feature-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.soc-ml-feature-scroll {
+    max-height: 360px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    min-width: 0;
 }
