@@ -19,7 +19,39 @@ from soc_dashboard.domain.severity import (
 from soc_dashboard.inference.evaluation import (
     PredictionCol,
     PredictionResult,
+    VERDICT_FALSE_POSITIVE,
+    VERDICT_RESOLVED,
 )
+
+ML_CHART_FONT = "Arial, sans-serif"
+ML_CHART_FONT_SIZE = 12
+ML_AXIS_TITLE_SIZE = 14
+ML_LEGEND_FONT_SIZE = 11
+
+def apply_ml_chart_style(fig: go.Figure) -> go.Figure:
+    """Единый стиль оформления ML-визуализаций."""
+    fig.update_layout(
+        template="plotly_white",
+        font=dict(
+            family=ML_CHART_FONT,
+            size=ML_CHART_FONT_SIZE,
+        ),
+        legend=dict(
+            font=dict(size=ML_LEGEND_FONT_SIZE),
+        ),
+    )
+
+    fig.update_xaxes(
+        tickfont=dict(size=ML_CHART_FONT_SIZE),
+        title_font=dict(size=ML_AXIS_TITLE_SIZE),
+    )
+
+    fig.update_yaxes(
+        tickfont=dict(size=ML_CHART_FONT_SIZE),
+        title_font=dict(size=ML_AXIS_TITLE_SIZE),
+    )
+
+    return fig
 
 
 def _normalize_df(df: pd.DataFrame) -> pd.DataFrame:
@@ -656,7 +688,7 @@ def build_confusion_matrix_figure(cm: MLModelConfusionMatrix) -> go.Figure:
             "fixedrange": True,
         },
     )
-    return fig
+    return apply_ml_chart_style(fig)
 
 
 def build_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
@@ -683,7 +715,7 @@ def build_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
         margin={"l": 20, "r": 20, "t": 20, "b": 40},
         yaxis={"automargin": True},
     )
-    return figure
+    return apply_ml_chart_style(figure)
 
 
 def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
@@ -705,7 +737,7 @@ def build_group_shap_figure(shap_df: pd.DataFrame) -> go.Figure:
         yaxis={"automargin": True},
     )
 
-    return figure
+    return apply_ml_chart_style(figure)
 
 
 def build_threshold_figure(
@@ -768,7 +800,7 @@ def build_threshold_figure(
         ),
     )
 
-    return fig
+    return apply_ml_chart_style(fig)
 
 
 def build_classification_sankey_figure(
@@ -873,7 +905,7 @@ def build_classification_sankey_figure(
         font=dict(size=12),
     )
 
-    return fig
+    return apply_ml_chart_style(fig)
 
 
 def build_problematic_rules(
@@ -1030,7 +1062,7 @@ def build_problematic_rules_figure(
         font=dict(size=12),
     )
 
-    return fig
+    return apply_ml_chart_style(fig)
 
 
 def build_shap_beeswarm_figure(
@@ -1203,4 +1235,128 @@ def build_shap_beeswarm_figure(
         font=dict(size=12),
     )
 
-    return fig
+    return apply_ml_chart_style(fig)
+
+def build_shap_result_heatmap_figure(
+    predictions: pd.DataFrame,
+    shap_matrix: pd.DataFrame,
+) -> go.Figure | None:
+    """Тепловая карта среднего SHAP по типам прогнозов: TP, FN, TN, FP."""
+
+    if predictions is None or predictions.empty:
+        return None
+
+    if shap_matrix is None or shap_matrix.empty:
+        return None
+
+    prediction_ids = predictions[Col.ID].astype(str)
+
+    tp_ids = prediction_ids[
+        (predictions[PredictionCol.RESULT] == PredictionResult.MATCH)
+        & (predictions[PredictionCol.ACTUAL] == VERDICT_RESOLVED)
+    ]
+
+    tn_ids = prediction_ids[
+        (predictions[PredictionCol.RESULT] == PredictionResult.MATCH)
+        & (predictions[PredictionCol.ACTUAL] == VERDICT_FALSE_POSITIVE)
+    ]
+
+    fp_ids = prediction_ids[
+        predictions[PredictionCol.RESULT] == PredictionResult.FALSE_ALARM
+    ]
+
+    fn_ids = prediction_ids[
+        predictions[PredictionCol.RESULT] == PredictionResult.MISSED
+    ]
+
+    groups = [
+        ("TP", "Обнаруженные", tp_ids),
+        ("FN", "Пропущенные", fn_ids),
+        ("TN", "Верно отклонённые", tn_ids),
+        ("FP", "Ложные тревоги", fp_ids),
+    ]
+
+    heatmap_columns = []
+    heatmap_values = []
+
+    for short_label, full_label, ids in groups:
+        ids = ids.astype(str)
+        subset = shap_matrix.loc[shap_matrix.index.intersection(ids)]
+
+        if subset.empty:
+            values = np.full(len(shap_matrix.columns), np.nan)
+        else:
+            values = subset.mean(axis=0).to_numpy()
+
+        heatmap_columns.append(f"{short_label}<br><sup>{full_label}</sup>")
+        heatmap_values.append(values)
+
+    z = np.column_stack(heatmap_values)
+    features = list(shap_matrix.columns)
+
+    text = [[f"{value:+.2f}" for value in row] for row in z]
+
+    abs_max = float(np.nanmax(np.abs(z))) if z.size else 1.0
+    if abs_max == 0:
+        abs_max = 1.0
+
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=z,
+            x=heatmap_columns,
+            y=features,
+            zmid=0,
+            zmin=-abs_max,
+            zmax=abs_max,
+            colorscale=[
+                [0.0, "#2b83ba"],
+                [0.5, "#f7f7f7"],
+                [1.0, "#d95f75"],
+            ],
+            text=text,
+            texttemplate="%{text}",
+            textfont={"size": 12},
+            hovertemplate=(
+                "Признак: %{y}<br>"
+                "Группа: %{x}<br>"
+                "Средний SHAP: %{z:.3f}<extra></extra>"
+            ),
+            colorbar=dict(
+                orientation="h",
+                x=0.5,
+                xanchor="center",
+                y=-0.04,
+                yanchor="top",
+                len=0.75,
+                thickness=12,
+                xpad=0,
+                ypad=0,
+                outlinewidth=0,
+                tickmode="array",
+                tickvals=[-abs_max, 0, abs_max],
+                ticktext=[
+                    "Снижает прогноз",
+                    "0",
+                    "Повышает прогноз",
+                ],
+                tickfont=dict(size=10),
+            ),
+        )
+    )
+
+    fig.update_layout(
+        template="plotly_white",
+        autosize=True,
+        margin=dict(l=10, r=15, t=40, b=85),
+        xaxis=dict(
+            side="top",
+            tickfont=dict(size=11),
+        ),
+        yaxis=dict(
+            autorange="reversed",
+            automargin=True,
+            tickfont=dict(size=11),
+        ),
+    )
+
+    return apply_ml_chart_style(fig)

@@ -17,12 +17,6 @@ class Severity(Enum):
     HIGH = ("Высокая", 1, ("высокая", "high"), "#E31A1C")
     MEDIUM = ("Средняя", 2, ("средняя", "medium"), "#FD8D3C")
     LOW = ("Низкая", 3, ("низкая", "low"), "#FED976")
-    INFORMATIONAL = (
-        "Информационная",
-        4,
-        ("информационная", "informational"),
-        "#9ECAE1",
-    )
 
     def __init__(self, label: str, priority: int, aliases: tuple[str, ...], color: str):
         self.label = label

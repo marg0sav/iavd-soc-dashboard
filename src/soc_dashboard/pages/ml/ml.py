@@ -11,6 +11,7 @@ from soc_dashboard.analytics import (
     build_classification_sankey_figure,
     build_problematic_rules_figure,
     build_shap_beeswarm_figure,
+    build_shap_result_heatmap_figure,
 )
 from soc_dashboard.data.data import (
     get_card_groups,
@@ -165,6 +166,7 @@ def get_dataset_view(dataset, model_id):
                 build_group_shap_figure(shap_values),
                 build_problematic_rules_figure(predictions),
                 build_shap_beeswarm_figure(shap_matrix),
+                build_shap_result_heatmap_figure(predictions, shap_matrix),
                 True,
                 "",
             )
@@ -172,11 +174,12 @@ def get_dataset_view(dataset, model_id):
     except ValueError as error:
         message = str(error)
 
-    except Exception:  # noqa: BLE001
+    except Exception:
         message = "Не удалось получить прогнозы модели."
 
     return (
         empty_predictions_df.copy(),
+        None,
         None,
         None,
         None,
@@ -190,10 +193,10 @@ def get_dataset_view(dataset, model_id):
     dataset_shap_figure,
     problematic_rules_figure,
     shap_beeswarm_figure,
+    shap_result_heatmap_figure,
     dataset_available,
     dataset_message,
 ) = get_dataset_view(selected_dataset, selected_model)
-
 # Подсветка строк, где модель ошиблась
 PREDICTION_ROW_CLASSES = {
     PredictionResult.MISSED: "prediction-missed",
@@ -246,6 +249,7 @@ def on_selection_changed(state, var_name, value):
         state.dataset_shap_figure,
         state.problematic_rules_figure,
         state.shap_beeswarm_figure,
+        state.shap_result_heatmap_figure,
         state.dataset_available,
         state.dataset_message,
     ) = get_dataset_view(
@@ -592,11 +596,27 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.text("{dataset_message}")
 
 
-            build_placeholder(
-                "Объяснение отдельного прогноза",
-                "SHAP Waterfall — вклад признаков "
-                "в предсказание выбранной карточки.",
-            )
+            with tgb.part(class_name="soc-panel"):
+                tgb.text(
+                    "### Влияние признаков по типам прогнозов",
+                    mode="md",
+                )
+
+                with tgb.part(render="{dataset_available}"):
+                    tgb.chart(
+                        figure="{shap_result_heatmap_figure}",
+                        width="100%",
+                        height="360px",
+                        plot_config="{interactive_chart_config}",
+                    )
+
+                    tgb.text(
+                        "Средний SHAP по группам TP, FN, TN и FP.",
+                        class_name="soc-panel-note",
+                    )
+
+                with tgb.part(render="{not dataset_available}"):
+                    tgb.text("{dataset_message}")
 
         # Существующая таблица прогнозов
         with tgb.part(render="{dataset_available}"):
