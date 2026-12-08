@@ -1294,9 +1294,22 @@ def build_shap_result_heatmap_figure(
     z = np.column_stack(heatmap_values)
     features = list(shap_matrix.columns)
 
-    text = [[f"{value:+.2f}" for value in row] for row in z]
+    text = [
+    [
+        f"{value:+.2f}" if np.isfinite(value) else "—"
+        for value in row
+    ]
+    for row in z
+    ]
 
-    abs_max = float(np.nanmax(np.abs(z))) if z.size else 1.0
+    finite_values = np.abs(z[np.isfinite(z)])
+
+    abs_max = (
+        float(finite_values.max())
+        if finite_values.size
+        else 1.0
+    )
+
     if abs_max == 0:
         abs_max = 1.0
 

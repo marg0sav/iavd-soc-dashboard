@@ -421,7 +421,10 @@ with tgb.Page() as ml_page, tgb.part(
             class_name="soc-ml-section-title",
         )
 
-        with tgb.part(class_name="soc-ml-three-grid"):
+        with tgb.part(
+            class_name="soc-ml-three-grid",
+            render="{selected_dataset == 'test'}",
+        ):
             # Матрица ошибок
             with tgb.part(
                 class_name="soc-panel",
@@ -440,21 +443,6 @@ with tgb.Page() as ml_page, tgb.part(
                     "{confusion_note}",
                     class_name="soc-panel-note",
                 )
-
-            with tgb.part(
-                class_name="soc-panel",
-                render="{not model_details or selected_dataset != 'test'}",
-            ):
-                tgb.text("### Матрица ошибок", mode="md")
-
-                with tgb.part(
-                    class_name="soc-ml-placeholder"
-                ):
-                    tgb.text(
-                        "Доступна для тестового набора при наличии метаданных",
-                        class_name="soc-ml-placeholder-note",
-                    )
-
 
             # Потоки классификации
             with tgb.part(class_name="soc-panel"):
@@ -477,18 +465,6 @@ with tgb.Page() as ml_page, tgb.part(
                         "{confusion_note}",
                         class_name="soc-panel-note",
                     )
-
-                with tgb.part(
-                    render="{not model_details or selected_dataset != 'test'}",
-                ):
-                    with tgb.part(
-                        class_name="soc-ml-placeholder",
-                    ):
-                        tgb.text(
-                            "Доступно для тестового набора при наличии метаданных",
-                            class_name="soc-ml-placeholder-note",
-                        )
-
 
 
             with tgb.part(class_name="soc-panel"):
@@ -582,7 +558,7 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.chart(
                         figure="{shap_beeswarm_figure}",
                         width="100%",
-                        height="320px",
+                        height="360px",
                         plot_config="{interactive_chart_config}",
                     )
 
