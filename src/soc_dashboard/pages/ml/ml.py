@@ -4,14 +4,14 @@ import pandas as pd
 import taipy.gui.builder as tgb
 
 from soc_dashboard.analytics import (
-    build_confusion_matrix_figure,
-    build_shap_figure,
-    build_group_shap_figure,
-    build_threshold_figure,
     build_classification_sankey_figure,
+    build_confusion_matrix_figure,
+    build_group_shap_figure,
     build_problematic_rules_figure,
     build_shap_beeswarm_figure,
+    build_shap_figure,
     build_shap_result_heatmap_figure,
+    build_threshold_figure,
 )
 from soc_dashboard.data.data import (
     get_card_groups,
@@ -68,25 +68,16 @@ def get_model_summary(model_id):
         "dataset": metadata.data.file,
     }
 
-    confusion_note = (
-        f"Тестовая выборка модели, порог={metadata.threshold:.4g}"
-    )
+    confusion_note = f"Тестовая выборка модели, порог={metadata.threshold:.4g}"
 
-    confusion = build_confusion_matrix_figure(
-        metadata.confusion_matrix
-    )
+    confusion = build_confusion_matrix_figure(metadata.confusion_matrix)
 
-    sankey = build_classification_sankey_figure(
-        metadata.confusion_matrix
-    )
+    sankey = build_classification_sankey_figure(metadata.confusion_matrix)
 
     threshold = None
     threshold_metrics = get_threshold_metrics(model_id)
 
-    if (
-        threshold_metrics is not None
-        and not threshold_metrics.empty
-    ):
+    if threshold_metrics is not None and not threshold_metrics.empty:
         threshold = build_threshold_figure(
             threshold_metrics,
             metadata.threshold,
@@ -147,6 +138,7 @@ empty_predictions_df = pd.DataFrame(
     }
 )
 
+
 def build_filtered_shap_figures(
     predictions,
     shap_values,
@@ -158,9 +150,7 @@ def build_filtered_shap_figures(
 
     filtered_matrix = shap_matrix.loc[:, selected_features]
 
-    filtered_values = shap_values.loc[
-        shap_values["features"].isin(selected_features)
-    ]
+    filtered_values = shap_values.loc[shap_values["features"].isin(selected_features)]
 
     return (
         build_group_shap_figure(
@@ -176,6 +166,7 @@ def build_filtered_shap_figures(
             filtered_matrix,
         ),
     )
+
 
 def get_dataset_view(
     dataset,
@@ -264,17 +255,15 @@ def get_dataset_view(
     dataset_message,
 ) = get_dataset_view(selected_dataset, selected_model)
 
+
 def get_shap_chart_height(features):
     return f"{max(360, len(features) * 26 + 100)}px"
 
 
-shap_chart_height = get_shap_chart_height(
-    selected_features
-)
+shap_chart_height = get_shap_chart_height(selected_features)
 
 feature_selection_message = (
-    f"Выбрано: {len(selected_features)} "
-    f"из {len(feature_options)}"
+    f"Выбрано: {len(selected_features)} из {len(feature_options)}"
 )
 # Подсветка строк, где модель ошиблась
 PREDICTION_ROW_CLASSES = {
@@ -325,11 +314,7 @@ def on_selection_changed(state, var_name, value):
     state.shap_available = False
     state.shap_figure = None
 
-    previous_features = (
-        None
-        if model_changed
-        else state.selected_features
-    )
+    previous_features = None if model_changed else state.selected_features
 
     (
         state.predictions_df,
@@ -347,29 +332,22 @@ def on_selection_changed(state, var_name, value):
         previous_features,
     )
 
-    state.shap_chart_height = get_shap_chart_height(
-        state.selected_features
-    )
+    state.shap_chart_height = get_shap_chart_height(state.selected_features)
 
     state.feature_selection_message = (
-        f"Выбрано: {len(state.selected_features)} "
-        f"из {len(state.feature_options)}"
+        f"Выбрано: {len(state.selected_features)} из {len(state.feature_options)}"
     )
+
 
 def on_features_changed(state, var_name, value):
     state.selected_features = [
-        feature
-        for feature in state.feature_options
-        if feature in (value or [])
+        feature for feature in state.feature_options if feature in (value or [])
     ]
 
-    state.shap_chart_height = get_shap_chart_height(
-        state.selected_features
-    )
+    state.shap_chart_height = get_shap_chart_height(state.selected_features)
 
     state.feature_selection_message = (
-        f"Выбрано: {len(state.selected_features)} "
-        f"из {len(state.feature_options)}"
+        f"Выбрано: {len(state.selected_features)} из {len(state.feature_options)}"
     )
 
     results = get_dataset_results(
@@ -393,12 +371,14 @@ def on_features_changed(state, var_name, value):
         state.selected_features,
     )
 
+
 def reset_top_features(state):
     on_features_changed(
         state,
         "selected_features",
         state.feature_options[:10],
     )
+
 
 def load_incident(state, entity_id):
     incident_service = (
@@ -433,6 +413,7 @@ def on_row_selected(state, var_name, payload):
 def close_card(state):
     state.card_open = False
 
+
 def build_placeholder(title, description):
     """Заглушка для будущей визуализации."""
     with tgb.part(class_name="soc-panel"):
@@ -449,9 +430,7 @@ def build_placeholder(title, description):
             )
 
 
-with tgb.Page() as ml_page, tgb.part(
-    class_name="soc-dashboard soc-ml-page"
-):
+with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
     # Заголовок и выбор набора карточек
     with tgb.part(class_name="soc-toolbar"):
         tgb.text("## Анализ качества модели", mode="md")
@@ -478,9 +457,7 @@ with tgb.Page() as ml_page, tgb.part(
         )
 
     with tgb.part(render="{not bool(model_details)}"):
-        tgb.text(
-            "Модель не обучена/отсутствуют метаданные модели."
-        )
+        tgb.text("Модель не обучена/отсутствуют метаданные модели.")
 
     with tgb.part():
         # KPI тестового набора
@@ -539,9 +516,7 @@ with tgb.Page() as ml_page, tgb.part(
                     ("Размер выборки", "rows"),
                     ("Порог классификации", "threshold"),
                 ):
-                    with tgb.part(
-                        class_name="soc-ml-meta-item"
-                    ):
+                    with tgb.part(class_name="soc-ml-meta-item"):
                         tgb.text(
                             label,
                             class_name="soc-ml-meta-label",
@@ -571,7 +546,7 @@ with tgb.Page() as ml_page, tgb.part(
             # Матрица ошибок
             with tgb.part(
                 class_name="soc-panel",
-                 render="{bool(model_details) and selected_dataset == 'test'}",
+                render="{bool(model_details) and selected_dataset == 'test'}",
             ):
                 tgb.text("### Матрица ошибок", mode="md")
 
@@ -609,13 +584,10 @@ with tgb.Page() as ml_page, tgb.part(
                         class_name="soc-panel-note",
                     )
 
-
             with tgb.part(class_name="soc-panel"):
                 tgb.text("### Качество и порог", mode="md")
 
-                with tgb.part(
-                    render="{threshold_figure is not None}"
-                ):
+                with tgb.part(render="{threshold_figure is not None}"):
                     tgb.chart(
                         figure="{threshold_figure}",
                         width="100%",
@@ -627,14 +599,14 @@ with tgb.Page() as ml_page, tgb.part(
                         "Метрики на валидационной выборке",
                         class_name="soc-panel-note",
                     )
-                with tgb.part(
-                    render="{threshold_figure is None}"
+                with (
+                    tgb.part(render="{threshold_figure is None}"),
+                    tgb.part(class_name="soc-ml-placeholder"),
                 ):
-                    with tgb.part(class_name="soc-ml-placeholder"):
-                        tgb.text(
-                            "Нет данных для построения графика",
-                            class_name="soc-ml-placeholder-title",
-                        )
+                    tgb.text(
+                        "Нет данных для построения графика",
+                        class_name="soc-ml-placeholder-title",
+                    )
 
         # Анализ ошибок и интерпретация предсказаний
         with tgb.part(class_name="soc-ml-feature-toolbar"):
@@ -690,9 +662,7 @@ with tgb.Page() as ml_page, tgb.part(
                     mode="md",
                 )
 
-                with tgb.part(
-                    render="{dataset_available}"
-                ):
+                with tgb.part(render="{dataset_available}"):
                     tgb.chart(
                         figure="{dataset_shap_figure}",
                         width="100%",
@@ -714,13 +684,10 @@ with tgb.Page() as ml_page, tgb.part(
                         class_name="soc-panel-note",
                     )
 
-                with tgb.part(
-                    render="{not dataset_available}"
-                ):
+                with tgb.part(render="{not dataset_available}"):
                     tgb.text("{dataset_message}")
 
         with tgb.part(class_name="soc-ml-two-grid"):
-
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
                     "### Распределение влияния признаков",
@@ -752,7 +719,6 @@ with tgb.Page() as ml_page, tgb.part(
 
                 with tgb.part(render="{not dataset_available}"):
                     tgb.text("{dataset_message}")
-
 
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
@@ -786,32 +752,32 @@ with tgb.Page() as ml_page, tgb.part(
                     tgb.text("{dataset_message}")
 
         # Существующая таблица прогнозов
-        with tgb.part(render="{dataset_available}"):
-            with tgb.part(class_name="soc-panel"):
-                tgb.text(
-                    "### Прогнозы выбранного набора",
-                    mode="md",
-                )
+        with (
+            tgb.part(render="{dataset_available}"),
+            tgb.part(class_name="soc-panel"),
+        ):
+            tgb.text(
+                "### Прогнозы выбранного набора",
+                mode="md",
+            )
 
-                tgb.table(
-                    "{predictions_df}",
-                    editable=False,
-                    filter=True,
-                    page_size=100,
-                    page_size_options=[20, 100, 250, 500],
-                    width="100%",
-                    height="280px",
-                    format_fn__Наименование=format_incident_name,
-                    date_format="dd.MM.yyyy HH:mm",
-                    on_action=on_row_selected,
-                    row_class_name=prediction_row_class,
-                    class_name="soc-ml-predictions",
-                )
+            tgb.table(
+                "{predictions_df}",
+                editable=False,
+                filter=True,
+                page_size=100,
+                page_size_options=[20, 100, 250, 500],
+                width="100%",
+                height="280px",
+                format_fn__Наименование=format_incident_name,
+                date_format="dd.MM.yyyy HH:mm",
+                on_action=on_row_selected,
+                row_class_name=prediction_row_class,
+                class_name="soc-ml-predictions",
+            )
 
         with tgb.part(render="{not dataset_available}"):
             tgb.text("{dataset_message}")
-
-
 
     with tgb.dialog(
         "{card_open}",

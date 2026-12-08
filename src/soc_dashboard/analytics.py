@@ -1,8 +1,8 @@
 from datetime import date
 from html import escape
 from textwrap import shorten, wrap
-import numpy as np
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -17,10 +17,10 @@ from soc_dashboard.domain.severity import (
     parse_severity,
 )
 from soc_dashboard.inference.evaluation import (
-    PredictionCol,
-    PredictionResult,
     VERDICT_FALSE_POSITIVE,
     VERDICT_RESOLVED,
+    PredictionCol,
+    PredictionResult,
 )
 
 ML_CHART_FONT = "Arial, sans-serif"
@@ -28,27 +28,28 @@ ML_CHART_FONT_SIZE = 12
 ML_AXIS_TITLE_SIZE = 14
 ML_LEGEND_FONT_SIZE = 11
 
+
 def apply_ml_chart_style(fig: go.Figure) -> go.Figure:
     """Единый стиль оформления ML-визуализаций."""
     fig.update_layout(
         template="plotly_white",
-        font=dict(
-            family=ML_CHART_FONT,
-            size=ML_CHART_FONT_SIZE,
-        ),
-        legend=dict(
-            font=dict(size=ML_LEGEND_FONT_SIZE),
-        ),
+        font={
+            "family": ML_CHART_FONT,
+            "size": ML_CHART_FONT_SIZE,
+        },
+        legend={
+            "font": {"size": ML_LEGEND_FONT_SIZE},
+        },
     )
 
     fig.update_xaxes(
-        tickfont=dict(size=ML_CHART_FONT_SIZE),
-        title_font=dict(size=ML_AXIS_TITLE_SIZE),
+        tickfont={"size": ML_CHART_FONT_SIZE},
+        title_font={"size": ML_AXIS_TITLE_SIZE},
     )
 
     fig.update_yaxes(
-        tickfont=dict(size=ML_CHART_FONT_SIZE),
-        title_font=dict(size=ML_AXIS_TITLE_SIZE),
+        tickfont={"size": ML_CHART_FONT_SIZE},
+        title_font={"size": ML_AXIS_TITLE_SIZE},
     )
 
     return fig
@@ -768,13 +769,9 @@ def build_threshold_figure(
                 y=df[column],
                 mode="lines+markers",
                 name=label,
-                line=dict(color=color, width=2),
-                marker=dict(size=6),
-                hovertemplate=(
-                    "Порог: %{x:.1f}<br>"
-                    "Значение: %{y:.1%}"
-                    "<extra></extra>"
-                ),
+                line={"color": color, "width": 2},
+                marker={"size": 6},
+                hovertemplate=("Порог: %{x:.1f}<br>Значение: %{y:.1%}<extra></extra>"),
             )
         )
 
@@ -788,26 +785,26 @@ def build_threshold_figure(
 
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=45, r=15, t=25, b=65),
+        margin={"l": 45, "r": 15, "t": 25, "b": 65},
         hovermode="x unified",
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.25,
-            xanchor="center",
-            x=0.5,
-        ),
-        xaxis=dict(
-            title="Порог классификации",
-            tickmode="array",
-            tickvals=df["Threshold"].tolist(),
-            range=[0, 1],
-        ),
-        yaxis=dict(
-            title="Значение метрики",
-            range=[0, 1],
-            tickformat=".0%",
-        ),
+        legend={
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.25,
+            "xanchor": "center",
+            "x": 0.5,
+        },
+        xaxis={
+            "title": "Порог классификации",
+            "tickmode": "array",
+            "tickvals": df["Threshold"].tolist(),
+            "range": [0, 1],
+        },
+        yaxis={
+            "title": "Значение метрики",
+            "range": [0, 1],
+            "tickformat": ".0%",
+        },
     )
 
     return apply_ml_chart_style(fig)
@@ -827,65 +824,58 @@ def build_classification_sankey_figure(
 
     values = [tp, fn, fp, tn]
 
-    percentages = [
-        value / total * 100 if total else 0
-        for value in values
-    ]
+    percentages = [value / total * 100 if total else 0 for value in values]
 
     fig = go.Figure(
         go.Sankey(
             arrangement="fixed",
-            node=dict(
-                pad=20,
-                thickness=16,
-                line=dict(
-                    color="rgba(0, 0, 0, 0)",
-                    width=0,
-                ),
-                label=[
+            node={
+                "pad": 20,
+                "thickness": 16,
+                "line": {
+                    "color": "rgba(0, 0, 0, 0)",
+                    "width": 0,
+                },
+                "label": [
                     "Решён",
                     "False Positive",
                     "Решён",
                     "False Positive",
                 ],
-                color=[
+                "color": [
                     "#3684b9",
                     "#94a3b8",
                     "#3684b9",
                     "#94a3b8",
                 ],
-                x=[0.02, 0.02, 0.98, 0.98],
-                y=[0.05, 0.55, 0.15, 0.75],
-                hovertemplate=(
-                    "%{label}<br>"
-                    "Карточек: %{value:,.0f}"
-                    "<extra></extra>"
-                ),
-            ),
-            link=dict(
-                source=[0, 0, 1, 1],
-                target=[2, 3, 2, 3],
-                value=values,
-                color=[
+                "x": [0.02, 0.02, 0.98, 0.98],
+                "y": [0.05, 0.55, 0.15, 0.75],
+                "hovertemplate": ("%{label}<br>Карточек: %{value:,.0f}<extra></extra>"),
+            },
+            link={
+                "source": [0, 0, 1, 1],
+                "target": [2, 3, 2, 3],
+                "value": values,
+                "color": [
                     "rgba(54, 132, 185, 0.55)",
                     "rgba(212, 84, 104, 0.75)",
                     "rgba(197, 138, 46, 0.65)",
                     "rgba(148, 163, 184, 0.45)",
                 ],
-                label=[
+                "label": [
                     "TP — обнаруженные инциденты",
                     "FN — пропущенные инциденты",
                     "FP — ложные тревоги",
                     "TN — верно отклонённые тревоги",
                 ],
-                customdata=percentages,
-                hovertemplate=(
+                "customdata": percentages,
+                "hovertemplate": (
                     "%{label}<br>"
                     "Карточек: %{value:,.0f}<br>"
                     "Доля выборки: %{customdata:.1f}%"
                     "<extra></extra>"
                 ),
-            ),
+            },
         )
     )
 
@@ -911,8 +901,8 @@ def build_classification_sankey_figure(
 
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=10, r=10, t=35, b=15),
-        font=dict(size=12),
+        margin={"l": 10, "r": 10, "t": 35, "b": 15},
+        font={"size": 12},
     )
 
     return apply_ml_chart_style(fig)
@@ -955,9 +945,7 @@ def build_problematic_rules(
     summary["Total"] = summary["FP"] + summary["FN"]
 
     return (
-        summary.sort_values("Total", ascending=False)
-        .head(top_n)
-        .reset_index(drop=True)
+        summary.sort_values("Total", ascending=False).head(top_n).reset_index(drop=True)
     )
 
 
@@ -982,8 +970,8 @@ def build_problematic_rules_figure(
 
         fig.update_layout(
             template="plotly_white",
-            xaxis=dict(visible=False),
-            yaxis=dict(visible=False),
+            xaxis={"visible": False},
+            yaxis={"visible": False},
         )
 
         return fig
@@ -1002,11 +990,7 @@ def build_problematic_rules_figure(
             orientation="h",
             marker_color="#d5a047",
             customdata=summary["FP"],
-            hovertemplate=(
-                "%{y}<br>"
-                "Ложные тревоги: %{customdata}"
-                "<extra></extra>"
-            ),
+            hovertemplate=("%{y}<br>Ложные тревоги: %{customdata}<extra></extra>"),
         )
     )
 
@@ -1018,11 +1002,7 @@ def build_problematic_rules_figure(
             orientation="h",
             marker_color="#d45468",
             customdata=summary["FN"],
-            hovertemplate=(
-                "%{y}<br>"
-                "Пропуски: %{customdata}"
-                "<extra></extra>"
-            ),
+            hovertemplate=("%{y}<br>Пропуски: %{customdata}<extra></extra>"),
         )
     )
 
@@ -1035,41 +1015,39 @@ def build_problematic_rules_figure(
     tick_step = max(1, (max_count + 3) // 4)
     axis_limit = tick_step * 4
 
-    ticks = list(
-        range(-axis_limit, axis_limit + 1, tick_step)
-    )
+    ticks = list(range(-axis_limit, axis_limit + 1, tick_step))
 
     fig.update_layout(
         template="plotly_white",
         barmode="relative",
         bargap=0.25,
-        margin=dict(l=10, r=15, t=35, b=45),
-        legend=dict(
-            orientation="h",
-            x=0.5,
-            xanchor="center",
-            y=1.05,
-            yanchor="bottom",
-        ),
-        xaxis=dict(
-            title="Количество ошибок",
-            range=[-axis_limit, axis_limit],
-            tickmode="array",
-            tickvals=ticks,
-            ticktext=[str(abs(value)) for value in ticks],
-            zeroline=True,
-            zerolinecolor="#94a3b8",
-            zerolinewidth=1,
-        ),
-        yaxis=dict(
-            autorange="reversed",
-            automargin=True,
-            tickmode="array",
-            tickvals=rule_names.tolist(),
-            ticktext=short_names.tolist(),
-            tickfont=dict(size=11),
-        ),
-        font=dict(size=12),
+        margin={"l": 10, "r": 15, "t": 35, "b": 45},
+        legend={
+            "orientation": "h",
+            "x": 0.5,
+            "xanchor": "center",
+            "y": 1.05,
+            "yanchor": "bottom",
+        },
+        xaxis={
+            "title": "Количество ошибок",
+            "range": [-axis_limit, axis_limit],
+            "tickmode": "array",
+            "tickvals": ticks,
+            "ticktext": [str(abs(value)) for value in ticks],
+            "zeroline": True,
+            "zerolinecolor": "#94a3b8",
+            "zerolinewidth": 1,
+        },
+        yaxis={
+            "autorange": "reversed",
+            "automargin": True,
+            "tickmode": "array",
+            "tickvals": rule_names.tolist(),
+            "ticktext": short_names.tolist(),
+            "tickfont": {"size": 11},
+        },
+        font={"size": 12},
     )
 
     return apply_ml_chart_style(fig)
@@ -1095,11 +1073,7 @@ def build_shap_beeswarm_figure(
         return fig
 
     # Сортируем признаки по средней абсолютной важности
-    feature_importance = (
-        shap_matrix.abs()
-        .mean(axis=0)
-        .sort_values(ascending=False)
-    )
+    feature_importance = shap_matrix.abs().mean(axis=0).sort_values(ascending=False)
 
     if top_n is not None:
         feature_importance = feature_importance.head(top_n)
@@ -1144,9 +1118,7 @@ def build_shap_beeswarm_figure(
         )
 
         for bin_index in np.unique(bin_indices):
-            indices = np.flatnonzero(
-                bin_indices == bin_index
-            )
+            indices = np.flatnonzero(bin_indices == bin_index)
 
             rng.shuffle(indices)
 
@@ -1173,10 +1145,10 @@ def build_shap_beeswarm_figure(
                 mode="markers",
                 name=feature,
                 showlegend=False,
-                marker=dict(
-                    size=5,
-                    opacity=0.65,
-                    color=np.where(
+                marker={
+                    "size": 5,
+                    "opacity": 0.65,
+                    "color": np.where(
                         values > 0,
                         "#d45468",
                         np.where(
@@ -1185,7 +1157,7 @@ def build_shap_beeswarm_figure(
                             "#94a3b8",
                         ),
                     ),
-                ),
+                },
                 customdata=entity_ids,
                 hovertemplate=(
                     f"Признак: {feature}<br>"
@@ -1207,10 +1179,10 @@ def build_shap_beeswarm_figure(
                 y=[None],
                 mode="markers",
                 name=label,
-                marker=dict(
-                    size=8,
-                    color=color,
-                ),
+                marker={
+                    "size": 8,
+                    "color": color,
+                },
                 showlegend=True,
                 hoverinfo="skip",
             )
@@ -1224,31 +1196,32 @@ def build_shap_beeswarm_figure(
 
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=10, r=15, t=15, b=65),
-        xaxis=dict(
-            title="Значение SHAP (log-odds)",
-            zeroline=False,
-        ),
-        yaxis=dict(
-            tickmode="array",
-            tickvals=list(range(len(feature_order))),
-            ticktext=feature_order,
-            range=[len(feature_order) - 0.5, -0.5],
-            automargin=True,
-            tickfont=dict(size=11),
-        ),
-        legend=dict(
-            orientation="h",
-            x=0.5,
-            xanchor="center",
-            y=-0.25,
-            yanchor="top",
-            font=dict(size=10),
-        ),
-        font=dict(size=12),
+        margin={"l": 10, "r": 15, "t": 15, "b": 65},
+        xaxis={
+            "title": "Значение SHAP (log-odds)",
+            "zeroline": False,
+        },
+        yaxis={
+            "tickmode": "array",
+            "tickvals": list(range(len(feature_order))),
+            "ticktext": feature_order,
+            "range": [len(feature_order) - 0.5, -0.5],
+            "automargin": True,
+            "tickfont": {"size": 11},
+        },
+        legend={
+            "orientation": "h",
+            "x": 0.5,
+            "xanchor": "center",
+            "y": -0.25,
+            "yanchor": "top",
+            "font": {"size": 10},
+        },
+        font={"size": 12},
     )
 
     return apply_ml_chart_style(fig)
+
 
 def build_shap_result_heatmap_figure(
     predictions: pd.DataFrame,
@@ -1263,10 +1236,7 @@ def build_shap_result_heatmap_figure(
         return None
 
     feature_order = (
-        shap_matrix.abs()
-        .mean(axis=0)
-        .sort_values(ascending=False)
-        .index.tolist()
+        shap_matrix.abs().mean(axis=0).sort_values(ascending=False).index.tolist()
     )
 
     shap_matrix = shap_matrix.loc[:, feature_order]
@@ -1317,20 +1287,12 @@ def build_shap_result_heatmap_figure(
     features = list(shap_matrix.columns)
 
     text = [
-    [
-        f"{value:+.2f}" if np.isfinite(value) else "—"
-        for value in row
-    ]
-    for row in z
+        [f"{value:+.2f}" if np.isfinite(value) else "—" for value in row] for row in z
     ]
 
     finite_values = np.abs(z[np.isfinite(z)])
 
-    abs_max = (
-        float(finite_values.max())
-        if finite_values.size
-        else 1.0
-    )
+    abs_max = float(finite_values.max()) if finite_values.size else 1.0
 
     if abs_max == 0:
         abs_max = 1.0
@@ -1352,46 +1314,44 @@ def build_shap_result_heatmap_figure(
             texttemplate="%{text}",
             textfont={"size": 12},
             hovertemplate=(
-                "Признак: %{y}<br>"
-                "Группа: %{x}<br>"
-                "Средний SHAP: %{z:.3f}<extra></extra>"
+                "Признак: %{y}<br>Группа: %{x}<br>Средний SHAP: %{z:.3f}<extra></extra>"
             ),
-            colorbar=dict(
-                orientation="h",
-                x=0.5,
-                xanchor="center",
-                y=-0.04,
-                yanchor="top",
-                len=0.75,
-                thickness=12,
-                xpad=0,
-                ypad=0,
-                outlinewidth=0,
-                tickmode="array",
-                tickvals=[-abs_max, 0, abs_max],
-                ticktext=[
+            colorbar={
+                "orientation": "h",
+                "x": 0.5,
+                "xanchor": "center",
+                "y": -0.04,
+                "yanchor": "top",
+                "len": 0.75,
+                "thickness": 12,
+                "xpad": 0,
+                "ypad": 0,
+                "outlinewidth": 0,
+                "tickmode": "array",
+                "tickvals": [-abs_max, 0, abs_max],
+                "ticktext": [
                     "Снижает прогноз",
                     "0",
                     "Повышает прогноз",
                 ],
-                tickfont=dict(size=10),
-            ),
+                "tickfont": {"size": 10},
+            },
         )
     )
 
     fig.update_layout(
         template="plotly_white",
         autosize=True,
-        margin=dict(l=10, r=15, t=40, b=85),
-        xaxis=dict(
-            side="top",
-            tickfont=dict(size=11),
-        ),
-        yaxis=dict(
-            autorange="reversed",
-            automargin=True,
-            tickfont=dict(size=11),
-        ),
+        margin={"l": 10, "r": 15, "t": 40, "b": 85},
+        xaxis={
+            "side": "top",
+            "tickfont": {"size": 11},
+        },
+        yaxis={
+            "autorange": "reversed",
+            "automargin": True,
+            "tickfont": {"size": 11},
+        },
     )
 
     return apply_ml_chart_style(fig)

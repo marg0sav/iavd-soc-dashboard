@@ -72,6 +72,7 @@ def get_ml_model_metadata(model_id: str | None = None) -> MLModelMetadata | None
         # TODO: logger?
         return None
 
+
 @cache
 def get_threshold_metrics(
     model_id: str | None = None,
@@ -87,13 +88,9 @@ def get_threshold_metrics(
         return None
 
     if model_path.name == "model.joblib":
-        metrics_path = model_path.with_name(
-            "threshold_metrics.json"
-        )
+        metrics_path = model_path.with_name("threshold_metrics.json")
     else:
-        metrics_path = model_path.with_name(
-            f"{model_path.stem}_threshold_metrics.json"
-        )
+        metrics_path = model_path.with_name(f"{model_path.stem}_threshold_metrics.json")
 
     if not metrics_path.is_file():
         return None
@@ -102,6 +99,7 @@ def get_threshold_metrics(
         return pd.read_json(metrics_path)
     except (ValueError, OSError):
         return None
+
 
 @cache
 def get_pure_test_data_service() -> IncidentService | None:
