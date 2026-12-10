@@ -1,0 +1,7 @@
+services:
+  dashboard:
+    image: ${SOC_DASHBOARD_IMAGE:-soc-dashboard:local}
+    build: .
+    ports:
+      - "127.0.0.1:${SOC_DASHBOARD_PORT:-5000}:5000"
+    restart: unless-stopped

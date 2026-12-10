@@ -9,6 +9,8 @@ poetry run soc-dashboard
 
 Приложение будет доступно по `http://127.0.0.1:5000/`
 
+Запуск в Docker Compose и развёртывание в Kubernetes описаны в [deploy/README.md](deploy/README.md).
+
 
 *Dev build/run:*
 ```bash
