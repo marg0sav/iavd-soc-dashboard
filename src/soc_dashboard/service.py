@@ -40,6 +40,72 @@ def empty_card() -> pd.DataFrame:
     return pd.DataFrame(columns=CARD_COLUMNS)
 
 
+def _format_queue(incidents: pd.DataFrame) -> pd.DataFrame:
+    queue = incidents.reindex(
+        columns=[Col.ID, Col.CREATED, *QUEUE_PASSTHROUGH_COLUMNS]
+    ).rename(columns={Col.ID: QUEUE_ID, Col.CREATED: QUEUE_CREATED})
+
+    for column in QUEUE_COLUMNS[1:]:
+        queue[column] = queue[column].map(format_value)
+
+    return queue
+
+
+def filter_incidents(
+    incidents: pd.DataFrame,
+    search: str,
+    severity: str,
+) -> pd.DataFrame:
+    if severity != ALL:
+        levels = incidents.reindex(columns=[Col.SEVERITY])[Col.SEVERITY]
+        incidents = incidents.loc[levels.map(format_value).eq(severity)]
+
+    search = search.strip()
+    if search:
+        matches = (
+            _format_queue(incidents)
+            .apply(
+                lambda column: column.astype(str).str.contains(
+                    search, case=False, regex=False, na=False
+                )
+            )
+            .any(axis=1)
+        )
+        incidents = incidents.loc[matches]
+
+    return incidents
+
+
+def filter_incidents_by_period(
+    incidents: pd.DataFrame,
+    date_from: date | None,
+    date_to: date | None,
+) -> pd.DataFrame:
+    if date_from is None or date_to is None:
+        return incidents
+
+    start = pd.Timestamp(date_from, tz="UTC")
+    # Последний выбранный день включается целиком.
+    end = pd.Timestamp(date_to, tz="UTC") + pd.Timedelta(days=1)
+    created = incidents[Col.CREATED]
+    return incidents.loc[created.ge(start) & created.lt(end)]
+
+
+def build_queue(incidents: pd.DataFrame) -> pd.DataFrame:
+    rows = incidents.reindex(columns=[Col.ID, Col.CREATED, *QUEUE_PASSTHROUGH_COLUMNS])
+    priority = (
+        parse_severity(rows[Col.SEVERITY])
+        .map(lambda severity: severity.priority, na_action="ignore")
+        .fillna(99)
+    )
+    rows = rows.assign(_priority=priority).sort_values(
+        ["_priority", Col.CREATED],
+        kind="stable",
+        na_position="last",
+    )
+    return _format_queue(rows).reset_index(drop=True)
+
+
 class IncidentService:
     def __init__(self, repository: IncidentRepository):
         self.repository = repository
@@ -52,57 +118,10 @@ class IncidentService:
         date_to: date | None = None,
     ) -> pd.DataFrame:
         """Очередь инцидентов. Период фильтруется, только если заданы обе даты."""
-        df = self.repository.get_all()
-
-        for column in QUEUE_PASSTHROUGH_COLUMNS:
-            if column not in df.columns:
-                df[column] = pd.NA
-
-        if Col.CREATED not in df.columns:
-            df[Col.CREATED] = pd.NaT
-
-        if date_from is not None and date_to is not None:
-            start = pd.Timestamp(date_from, tz="UTC")
-            # Последний выбранный день включается целиком
-            end = pd.Timestamp(date_to, tz="UTC") + pd.Timedelta(days=1)
-            df = df[(df[Col.CREATED] >= start) & (df[Col.CREATED] < end)].copy()
-
-        df["_priority"] = (
-            parse_severity(df[Col.SEVERITY])
-            .map(lambda s: s.priority, na_action="ignore")
-            .fillna(99)
+        incidents = filter_incidents_by_period(
+            self.repository.get_all(), date_from, date_to
         )
-
-        df = df.sort_values(
-            ["_priority", Col.CREATED],
-            kind="stable",
-            na_position="last",
-        )
-
-        result = pd.DataFrame(index=df.index)
-
-        result[QUEUE_ID] = df[Col.ID]
-        result[QUEUE_CREATED] = df[Col.CREATED].map(format_value)
-
-        for column in QUEUE_PASSTHROUGH_COLUMNS:
-            result[column] = df[column].map(format_value)
-
-        if severity != ALL:
-            result = result[result[Col.SEVERITY] == severity]
-
-        if search.strip():
-            mask = result.apply(
-                lambda column: column.astype(str).str.contains(
-                    search.strip(),
-                    case=False,
-                    regex=False,
-                    na=False,
-                )
-            ).any(axis=1)
-
-            result = result[mask]
-
-        return result.reset_index(drop=True)
+        return build_queue(filter_incidents(incidents, search, severity))
 
     def get_severities(self) -> list[str]:
         values = self.get_queue()[Col.SEVERITY].drop_duplicates().tolist()

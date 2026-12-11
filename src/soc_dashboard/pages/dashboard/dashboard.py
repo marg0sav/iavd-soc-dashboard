@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 import pandas as pd
 import taipy.gui.builder as tgb
@@ -14,7 +14,14 @@ from soc_dashboard.data.data import get_incident_service
 from soc_dashboard.domain.columns import Col
 from soc_dashboard.domain.period import PERIOD_OPTIONS, Period, period_to_date_range
 from soc_dashboard.pages.dashboard.utils import tgb_date_range_to_date
-from soc_dashboard.service import QUEUE_COLUMNS, QUEUE_ID, empty_card
+from soc_dashboard.service import (
+    QUEUE_COLUMNS,
+    QUEUE_ID,
+    build_queue,
+    empty_card,
+    filter_incidents,
+    filter_incidents_by_period,
+)
 
 queue_df = pd.DataFrame(columns=QUEUE_COLUMNS)
 card_df = empty_card()
@@ -104,10 +111,8 @@ def apply_summary_period(state, period, date_from, date_to):
     ]
 
     state.summary_date_error = ""
-    update_summary(state, period, date_from, date_to)
-    # Очередь и график динамики инцидетнов читают даты из state.summary_dates
-    update_queue(state)
-    update_chart(state)
+    state.stats_zoom_range = None
+    refresh_dashboard(state)
 
 
 def on_apply_summary_range(state):
@@ -126,12 +131,10 @@ def on_apply_summary_range(state):
     apply_summary_period(state, Period.CUSTOM, date_from, date_to)
 
 
-def update_summary(state, period, date_from, date_to):
-    incidents = get_incident_service().repository.get_all()
-
+def update_summary(state, incidents, date_from, date_to):
     result = calculate_summary_comparison(
         incidents,
-        period=period,
+        period=state.summary_period,
         date_from=date_from,
         date_to=date_to,
     )
@@ -151,7 +154,7 @@ def update_summary(state, period, date_from, date_to):
 
     overview = build_dashboard_overview(
         incidents,
-        period=period,
+        period=state.summary_period,
         date_from=date_from,
         date_to=date_to,
     )
@@ -173,18 +176,20 @@ def on_summary_period_change(state, var_name, value):
     apply_summary_period(state, value, *preset_period_to_date_range(value))
 
 
-def update_chart(state, visible_range=None):
-    """График динамики за выбранный период, visible_range - зум внутри него."""
-    date_from, date_to = (
-        tgb_date_range_to_date(value) for value in state.summary_dates
+def get_filtered_incidents(state, date_from, date_to):
+    incidents = filter_incidents_by_period(
+        get_incident_service().repository.get_all(), date_from, date_to
     )
+    return filter_incidents(incidents, state.search, state.severity)
 
-    state.stats_zoom_range = visible_range
+
+def update_chart(state, incidents, date_from, date_to):
+    """График динамики за выбранный период с текущим зумом."""
     state.stats_figure = build_incident_chart(
-        get_incident_service().repository.get_all(),
+        incidents,
         date_from,
         date_to,
-        visible_range=visible_range,
+        visible_range=state.stats_zoom_range,
     )
 
 
@@ -194,7 +199,13 @@ def on_stats_range_change(state, id, payload):
     if visible_range == state.stats_zoom_range:
         return
 
-    update_chart(state, visible_range)
+    date_from, date_to = map(tgb_date_range_to_date, state.summary_dates)
+    if date_from is None or date_to is None or date_from > date_to:
+        return
+
+    state.stats_zoom_range = visible_range
+    incidents = get_filtered_incidents(state, date_from, date_to)
+    update_chart(state, incidents, date_from, date_to)
 
 
 def load_incident(state, entity_id):
@@ -202,18 +213,7 @@ def load_incident(state, entity_id):
     state.selected_title = f"Инцидент {entity_id}"
 
 
-def update_queue(state):
-    date_from, date_to = (
-        tgb_date_range_to_date(value) for value in state.summary_dates
-    )
-
-    queue = get_incident_service().get_queue(
-        state.search,
-        state.severity,
-        date_from,
-        date_to,
-    )
-
+def update_queue(state, queue):
     state.queue_df = queue
     state.queue_count = len(queue)
 
@@ -227,6 +227,20 @@ def update_queue(state):
         )
 
 
+def refresh_dashboard(state):
+    date_from, date_to = map(tgb_date_range_to_date, state.summary_dates)
+    if date_from is None or date_to is None or date_from > date_to:
+        return
+
+    # Для сравнения сводки нужен также предыдущий период той же длины.
+    previous_start = date_from - (date_to - date_from + timedelta(days=1))
+    incidents = get_filtered_incidents(state, previous_start, date_to)
+    current_incidents = filter_incidents_by_period(incidents, date_from, date_to)
+    update_summary(state, incidents, date_from, date_to)
+    update_queue(state, build_queue(current_incidents))
+    update_chart(state, current_incidents, date_from, date_to)
+
+
 def on_init(state):
     state.severity_options = get_incident_service().get_severities()
 
@@ -237,7 +251,7 @@ def on_init(state):
 
 
 def on_filter_change(state, var_name, value):
-    update_queue(state)
+    refresh_dashboard(state)
 
 
 def on_row_selected(state, var_name, payload):
@@ -256,7 +270,7 @@ def close_card(state):
 def on_reset(state):
     state.search = ""
     state.severity = ALL
-    update_queue(state)
+    refresh_dashboard(state)
 
 
 with tgb.Page() as dashboard_page:
