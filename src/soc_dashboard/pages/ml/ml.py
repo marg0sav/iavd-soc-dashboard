@@ -617,7 +617,7 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
 
             with tgb.part(
                 class_name="soc-ml-feature-controls",
-                render="{dataset_available}",
+                render="{bool(feature_options)}",
             ):
                 tgb.selector(
                     "{selected_features}",
@@ -662,7 +662,7 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
                     mode="md",
                 )
 
-                with tgb.part(render="{dataset_available}"):
+                with tgb.part(render="{bool(feature_options)}"):
                     tgb.chart(
                         figure="{dataset_shap_figure}",
                         width="100%",
@@ -684,10 +684,13 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
                         class_name="soc-panel-note",
                     )
 
+                with tgb.part(render="{dataset_available and not feature_options}"):
+                    tgb.text("SHAP-объяснения недоступны для выбранной модели.")
+
                 with tgb.part(render="{not dataset_available}"):
                     tgb.text("{dataset_message}")
 
-        with tgb.part(class_name="soc-ml-two-grid"):
+        with tgb.part(class_name="soc-ml-two-grid", render="{bool(feature_options)}"):
             with tgb.part(class_name="soc-panel"):
                 tgb.text(
                     "### Распределение влияния признаков",
@@ -797,11 +800,10 @@ with tgb.Page() as ml_page, tgb.part(class_name="soc-dashboard soc-ml-page"):
                 height="400px",
                 plot_config="{confusion_chart_config}",
             )
+            tgb.text(
+                "Красным показаны признаки повышающие вероятность вердикта «Решён», "
+                "синим показаны признаки снижающие её"
+            )
 
         with tgb.part(render="{not shap_available}"):
-            tgb.text("Не получилось расчитать SHAP values")
-
-        tgb.text(
-            "Красным показаны признаки повышающие вероятность вердикта «Решён», "
-            "синим показаны признаки снижающие её"
-        )
+            tgb.text("SHAP-объяснение недоступно для этого прогноза.")

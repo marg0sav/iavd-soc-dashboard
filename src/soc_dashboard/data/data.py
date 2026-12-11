@@ -8,6 +8,8 @@ from soc_dashboard.domain.columns import Col
 from soc_dashboard.domain.ml_model_metadata import MLModelMetadata
 from soc_dashboard.inference.evaluation import build_prediction_table
 from soc_dashboard.model.catboost_model import SocCatBoostModel, get_model_metadata_path
+from soc_dashboard.model.random_forest_model import SocRandomForestModel
+from soc_dashboard.model.verdict_model import SocVerdictModel
 from soc_dashboard.repository import IncidentRepository
 from soc_dashboard.service import IncidentService
 
@@ -110,7 +112,7 @@ def get_pure_test_data_service() -> IncidentService | None:
 
 
 @cache
-def get_ml_model(model_id: str | None = None) -> SocCatBoostModel | None:
+def get_ml_model(model_id: str | None = None) -> SocVerdictModel | None:
     model_path = (
         PATH_TO_ML_MODEL_JOBLIB
         if model_id is None
@@ -118,6 +120,10 @@ def get_ml_model(model_id: str | None = None) -> SocCatBoostModel | None:
     )
     if model_path is None or not model_path.is_file():
         return None
+
+    metadata = get_ml_model_metadata(model_id)
+    if metadata is not None and metadata.algorithm == "RandomForestClassifier":
+        return SocRandomForestModel(model_path, threshold=metadata.threshold)
 
     return SocCatBoostModel(model_path.parent, model_name=model_path.name)
 

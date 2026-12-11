@@ -3,3 +3,6 @@ __pycache__/
 catboost_info/
 
 ml_models/verdict/*
+!ml_models/verdict/model4_random_forest.joblib
+!ml_models/verdict/model4_random_forest.json
+!ml_models/verdict/model4_random_forest_threshold_metrics.json

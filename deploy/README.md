@@ -31,4 +31,4 @@ kubectl port-forward service/soc-dashboard 5000:5000
 
 ## Данные и модели
 
-В образ входят основной и тестовый датасеты, Excel с группами карточек и модели `model1`, `model2`, `model3` с метаданными и метриками. Для расчёта ML по группам дополнительно смонтируйте `iavd_ml_dataset.parquet` в `/app/data/iavd_ml_dataset.parquet` с правами на чтение для UID `10001`.
+В образ входят основной и тестовый датасеты, Excel с группами карточек и модели CatBoost и Random Forest с метаданными и метриками. Для расчёта ML по группам дополнительно смонтируйте `iavd_ml_dataset.parquet` в `/app/data/iavd_ml_dataset.parquet` с правами на чтение для UID `10001`.

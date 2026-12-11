@@ -2,11 +2,11 @@ import pandas as pd
 
 from soc_dashboard.inference.inference_service import SocInferenceService
 from soc_dashboard.inference.result import SocModelInferenceResult
-from soc_dashboard.model.catboost_model import SocCatBoostModel
+from soc_dashboard.model.verdict_model import SocVerdictModel
 
 
 class SocModelInferenceService(SocInferenceService):
-    def __init__(self, model: SocCatBoostModel):
+    def __init__(self, model: SocVerdictModel):
         self._model = model
 
     def predict(

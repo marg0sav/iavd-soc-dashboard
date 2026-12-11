@@ -12,6 +12,7 @@ dependencies = [
     "plotly>=5.24,<7",
     "joblib>=1.4,<2",
     "catboost (>=1.2.10,<2.0.0)",
+    "scikit-learn==1.9.1",
     "openpyxl (>=3.1.5,<4.0.0)",
 ]
 

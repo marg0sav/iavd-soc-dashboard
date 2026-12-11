@@ -1,0 +1,27 @@
+{
+  "task": "Решён или False Positive",
+  "algorithm": "RandomForestClassifier",
+  "trained_at": "2026-12-11T20:03:35+00:00",
+  "data": {
+    "file": "iavd_ml_dataset.parquet",
+    "rows": 172652
+  },
+  "features": [
+    "Критичность",
+    "Тип инцидента",
+    "Источник инцидента"
+  ],
+  "threshold": 0.5,
+  "metrics": {
+    "accuracy": 0.6193,
+    "precision": 0.2599,
+    "recall": 0.791,
+    "f1": 0.3912
+  },
+  "confusion_matrix": {
+    "tn": 2937,
+    "fp": 2059,
+    "fn": 191,
+    "tp": 723
+  }
+}
