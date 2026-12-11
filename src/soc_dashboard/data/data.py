@@ -1,5 +1,6 @@
 import json
 from functools import cache
+from os import getenv
 from pathlib import Path
 
 import pandas as pd
@@ -13,8 +14,9 @@ from soc_dashboard.model.verdict_model import SocVerdictModel
 from soc_dashboard.repository import IncidentRepository
 from soc_dashboard.service import IncidentService
 
-PATH_TO_DATA = (
-    Path(__file__).resolve().parents[3] / "data" / "new_incidents_soc_1000.parquet"
+PATH_TO_DATA = Path(
+    getenv("SOC_DASHBOARD_DATA_PATH")
+    or Path(__file__).resolve().parents[3] / "data" / "new_incidents_soc_1000.parquet"
 )
 
 PATH_TO_MODELS = Path(__file__).resolve().parents[3] / "ml_models"
